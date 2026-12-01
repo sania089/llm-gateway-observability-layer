@@ -13,11 +13,11 @@ class ProviderConfig {
 
     @Bean
     List<ProviderClient> providerClients(ProvidersProperties properties, ObjectMapper objectMapper,
-                                         MeterRegistry meterRegistry) {
+                                         ProviderQuotaTracker quotaTracker, MeterRegistry meterRegistry) {
         return properties.providers().entrySet().stream()
                 .<ProviderClient>map(entry -> new ResilientProviderClient(
                         new OpenAiCompatibleClient(entry.getKey(), entry.getValue(), objectMapper),
-                        entry.getValue(), meterRegistry))
+                        entry.getValue(), quotaTracker, meterRegistry))
                 .toList();
     }
 }

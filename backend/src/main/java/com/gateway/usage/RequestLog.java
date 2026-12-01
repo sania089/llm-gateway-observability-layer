@@ -14,6 +14,7 @@ public record RequestLog(
         Integer promptTokens,
         Integer completionTokens,
         Integer totalTokens,
+        boolean tokensEstimated,
         String errorCode) {
 
     /** Matches the column width; the model name is client-supplied, so a long one must not fail a whole batch. */

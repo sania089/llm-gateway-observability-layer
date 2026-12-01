@@ -1,6 +1,7 @@
 package com.gateway.provider.compat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gateway.provider.ProviderClient;
@@ -22,7 +23,7 @@ class ProviderConfigTest {
                 Map.of("gemini", providerWithPrefix("gemini-"), "groq", providerWithPrefix("llama-")));
 
         var clients = new ProviderConfig().providerClients(properties, new ObjectMapper(),
-                new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
+                mock(ProviderQuotaTracker.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
 
         assertThat(clients).extracting(ProviderClient::name).containsExactlyInAnyOrder("gemini", "groq");
         assertThat(clients).filteredOn(client -> client.supports("llama-3.3-70b-versatile")).extracting(ProviderClient::name)

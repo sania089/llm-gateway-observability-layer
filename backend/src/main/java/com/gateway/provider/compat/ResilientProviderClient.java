@@ -17,7 +17,8 @@ import org.springframework.http.HttpStatus;
 
 /**
  * Wraps a provider with the guards every free-tier call needs: a local throttle (so we do not burn the
- * provider's quota) and bounded retries with exponential backoff and jitter.
+ * provider's quota) and bounded retries with exponential backoff and jitter. Every attempt that passes the
+ * throttle is recorded against the provider's quota.
  * Streams are retried only until the first chunk has been delivered; after that the client has already
  * seen output, so the error is surfaced instead.
  */
@@ -34,18 +35,20 @@ public class ResilientProviderClient implements ProviderClient {
     private final ProviderClient delegate;
     private final ProviderProperties properties;
     private final ProviderThrottle throttle;
+    private final ProviderQuotaTracker quotaTracker;
     private final MeterRegistry meterRegistry;
     private final Sleeper sleeper;
 
     public ResilientProviderClient(ProviderClient delegate, ProviderProperties properties,
-                                   MeterRegistry meterRegistry) {
-        this(delegate, properties, meterRegistry, duration -> Thread.sleep(duration));
+                                   ProviderQuotaTracker quotaTracker, MeterRegistry meterRegistry) {
+        this(delegate, properties, quotaTracker, meterRegistry, duration -> Thread.sleep(duration));
     }
 
     ResilientProviderClient(ProviderClient delegate, ProviderProperties properties,
-                            MeterRegistry meterRegistry, Sleeper sleeper) {
+                            ProviderQuotaTracker quotaTracker, MeterRegistry meterRegistry, Sleeper sleeper) {
         this.delegate = delegate;
         this.properties = properties;
+        this.quotaTracker = quotaTracker;
         this.meterRegistry = meterRegistry;
         this.sleeper = sleeper;
         this.throttle = new ProviderThrottle(properties.requestsPerMinute(), properties.maxConcurrent(),
@@ -82,6 +85,7 @@ public class ResilientProviderClient implements ProviderClient {
 
     private <T> T throttled(Supplier<T> call) {
         try (var ignored = throttle.acquire(name())) {
+            quotaTracker.recordRequest(name());
             return call.get();
         }
     }
