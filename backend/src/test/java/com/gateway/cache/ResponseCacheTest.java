@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gateway.auth.ApiKeyLimits;
 import com.gateway.auth.ApiKeyPrincipal;
 import com.gateway.provider.ChatMessage;
 import com.gateway.provider.ChatRequest;
@@ -63,7 +64,7 @@ class ResponseCacheTest {
     }
 
     private static ApiKeyPrincipal caller(Integer ttlSeconds) {
-        return new ApiKeyPrincipal(UUID.randomUUID(), "tester", ttlSeconds);
+        return new ApiKeyPrincipal(UUID.randomUUID(), "tester", ttlSeconds, ApiKeyLimits.NONE);
     }
 
     private static ChatResponse answer(String content, String finishReason) {

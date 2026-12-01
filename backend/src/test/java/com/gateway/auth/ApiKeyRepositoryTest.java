@@ -32,26 +32,60 @@ class ApiKeyRepositoryTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    private static final ApiKeyLimits ALL_LIMITS =
+            new ApiKeyLimits(10, 2_000, 3_000L, 4_000L, 5_000L, 6_000L, 25);
+
+    private UUID insert(String hash, Integer cacheTtlSeconds, ApiKeyLimits limits) {
+        var id = UUID.randomUUID();
+        repository.insert(new ApiKeyRepository.NewApiKey(
+                id, hash, "gw-abcde", "billing", cacheTtlSeconds, limits, Instant.now()));
+        return id;
+    }
+
     @Test
     void findsAnActiveKeyByItsHash() {
-        var id = UUID.randomUUID();
-        repository.insert(id, "hash-active", "gw-abcde", "billing", null, Instant.now());
+        var id = insert("hash-active", null, ApiKeyLimits.NONE);
 
         assertThat(repository.findActiveByHash("hash-active"))
-                .contains(new ApiKeyPrincipal(id, "billing", null));
+                .contains(new ApiKeyPrincipal(id, "billing", null, ApiKeyLimits.NONE));
     }
 
     @Test
     void returnsTheKeysOwnCacheTtl() {
-        var id = UUID.randomUUID();
-        repository.insert(id, "hash-ttl", "gw-abcde", "billing", 90, Instant.now());
+        var id = insert("hash-ttl", 90, ApiKeyLimits.NONE);
 
-        assertThat(repository.findActiveByHash("hash-ttl")).contains(new ApiKeyPrincipal(id, "billing", 90));
+        assertThat(repository.findActiveByHash("hash-ttl"))
+                .contains(new ApiKeyPrincipal(id, "billing", 90, ApiKeyLimits.NONE));
+    }
+
+    @Test
+    void storesEveryLimitAndReturnsItWithTheKey() {
+        var id = insert("hash-limits", null, ALL_LIMITS);
+
+        assertThat(repository.findActiveByHash("hash-limits"))
+                .contains(new ApiKeyPrincipal(id, "billing", null, ALL_LIMITS));
+        assertThat(repository.findLimits(id)).contains(ALL_LIMITS);
+    }
+
+    @Test
+    void replacesAllLimitsOfAKey() {
+        var id = insert("hash-update", null, ALL_LIMITS);
+        var onlyRate = new ApiKeyLimits(5, null, null, null, null, null, null);
+
+        assertThat(repository.updateLimits(id, onlyRate)).isTrue();
+
+        assertThat(repository.findLimits(id)).contains(onlyRate);
+    }
+
+    @Test
+    void findsAndUpdatesNothingForAnUnknownId() {
+        assertThat(repository.findLimits(UUID.randomUUID())).isEmpty();
+        assertThat(repository.updateLimits(UUID.randomUUID(), ALL_LIMITS)).isFalse();
     }
 
     @Test
     void doesNotFindUnknownOrRevokedKeys() {
-        repository.insert(UUID.randomUUID(), "hash-revoked", "gw-abcde", "billing", null, Instant.now());
+        insert("hash-revoked", null, ApiKeyLimits.NONE);
         jdbcTemplate.update("UPDATE api_keys SET status = 'revoked' WHERE key_hash = 'hash-revoked'");
 
         assertThat(repository.findActiveByHash("hash-revoked")).isEmpty();

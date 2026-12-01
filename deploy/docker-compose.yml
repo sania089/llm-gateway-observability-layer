@@ -17,7 +17,8 @@ services:
 
   redis:
     image: redis:7-alpine
-    # Bounds cache memory; when full, only keys with a TTL are evicted, least recently used first.
+    # Bounds cache memory; when full, only keys with a TTL are evicted, least recently used first. That can
+    # include budget counters, which the gateway rebuilds from request_logs.
     command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
     ports: ["6379:6379"]
     healthcheck:

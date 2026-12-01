@@ -11,6 +11,10 @@ record TokenCount(int prompt, int completion, int total, boolean estimated) {
         return new TokenCount(usage.promptTokens(), usage.completionTokens(), usage.totalTokens(), false);
     }
 
+    ChatResponse.Usage toUsage() {
+        return new ChatResponse.Usage(prompt, completion, total);
+    }
+
     static TokenCount estimate(ChatRequest request, long completionCharacters) {
         int prompt = TokenEstimator.estimate(request.inputCharacters());
         int completion = TokenEstimator.estimate(completionCharacters);

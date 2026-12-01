@@ -9,11 +9,14 @@ import com.gateway.provider.ChatChunk;
 import com.gateway.provider.ChatRequest;
 import com.gateway.provider.ChatResponse;
 import com.gateway.provider.ProviderClient;
+import com.gateway.ratelimit.RateLimitService;
+import com.gateway.ratelimit.Reservation;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
@@ -29,25 +32,36 @@ public class ProxyService {
     private final ProxyProperties properties;
     private final RequestRecorder recorder;
     private final ResponseCache cache;
+    private final RateLimitService rateLimits;
 
     public ProxyService(List<ProviderClient> providers, MeterRegistry meterRegistry, ProxyProperties properties,
-                        RequestRecorder recorder, ResponseCache cache) {
+                        RequestRecorder recorder, ResponseCache cache, RateLimitService rateLimits) {
         this.providers = List.copyOf(providers);
         this.meterRegistry = meterRegistry;
         this.properties = properties;
         this.recorder = recorder;
         this.cache = cache;
+        this.rateLimits = rateLimits;
     }
 
-    /** Validates the request and looks it up in the cache. A rejected request is logged here and thrown. */
-    public ChatExchange prepare(ChatRequest original, ApiKeyPrincipal caller, CacheDirectives directives) {
+    /**
+     * Applies the key's rate limits, validates the request and looks it up in the cache; on a miss it also
+     * reserves what the call may use. A rejected request is logged here and thrown. Rate-limit response
+     * headers are passed to {@code headers}, whether or not the request is accepted.
+     */
+    public ChatExchange prepare(ChatRequest original, ApiKeyPrincipal caller, CacheDirectives directives,
+                                BiConsumer<String, String> headers) {
         var call = startCall(original.model(), caller);
         try {
+            rateLimits.checkRequestRate(caller, headers);
             var request = enforceLimits(original);
             var provider = findProvider(request.model());
             var lookup = cache.lookup(caller, request, directives);
-            return new ChatExchange(lookup.hit().isPresent() ? call.servedFromCache() : call,
-                    request, provider, lookup);
+            // A cached answer costs nothing and reaches no provider, so it needs no reservation.
+            var accepted = lookup.hit().isPresent()
+                    ? call.servedFromCache()
+                    : call.holding(rateLimits.reserve(caller, provider.name(), request, headers));
+            return new ChatExchange(accepted, request, provider, lookup);
         } catch (RuntimeException ex) {
             recorder.failure(call, ex, null);
             throw ex;
@@ -123,7 +137,7 @@ public class ProxyService {
 
     private RequestRecorder.Call startCall(String model, ApiKeyPrincipal caller) {
         String providerName = lookupProvider(model).map(ProviderClient::name).orElse(null);
-        return new RequestRecorder.Call(caller, model, providerName, Instant.now(), false);
+        return new RequestRecorder.Call(caller, model, providerName, Instant.now(), false, Reservation.NONE);
     }
 
     private static TokenCount tokensOf(ChatRequest request, ChatResponse response) {

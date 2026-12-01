@@ -86,6 +86,13 @@ class CostTrackingIntegrationTest {
                 day("2027-01-01", "gemini-unlisted", 1, 20, 0, 1));
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT sum(actual_cost_micros) FROM request_logs", Long.class)).isZero();
+        // From the start of 2027: the two requests of that day. Another key has spent nothing.
+        assertThat(reportRepository.findSpend(keyId, Instant.parse("2027-01-01T00:00:00Z")))
+                .isEqualTo(new KeySpend(9_000, 2_020));
+        // Cache hits cost nothing and their tokens never reached a provider.
+        assertThat(reportRepository.findSpend(keyId, Instant.parse("2026-12-01T00:00:00Z")))
+                .isEqualTo(new KeySpend(17_970, 10_020));
+        assertThat(reportRepository.findSpend(UUID.randomUUID(), Instant.EPOCH)).isEqualTo(new KeySpend(0, 0));
     }
 
     private DailyCost day(String date, String model, long requests, long tokens, long cost, long unpriced) {

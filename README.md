@@ -62,7 +62,8 @@ A model with no price row gets a null cost and increments `gateway_cost_unpriced
 
 Free-tier usage is counted in Redis, and `gateway_provider_quota_remaining{provider,resource,window}` shows what is
 left for each limit you configure (`*_RPM`, `*_RPD`, `*_TPM`, `*_TPD`; see `.env.example`). If Redis is down,
-requests still work and the gauge reads `NaN`. Background: [ADR 1](docs/adr/0001-notional-cost-and-quota-tracking.md).
+quota tracking is skipped and the gauge reads `NaN` (whether requests are still served is set by
+[rate limiting](#rate-limits-and-budgets)). Background: [ADR 1](docs/adr/0001-notional-cost-and-quota-tracking.md).
 
 ## Response cache
 
@@ -93,6 +94,48 @@ FROM request_logs WHERE cache_hit AND status = 200 GROUP BY provider;
 ```
 
 Background: [ADR 2](docs/adr/0002-exact-match-response-cache.md).
+
+## Rate limits and budgets
+
+Each API key can have its own limits. A limit that is not set does not apply.
+
+| Field | Limits |
+|---|---|
+| `requests_per_minute` | Requests, cache hits included |
+| `tokens_per_minute` | Prompt and completion tokens |
+| `daily_budget_micros`, `monthly_budget_micros` | Notional cost in millionths of a dollar, per UTC day and month |
+| `daily_token_budget`, `monthly_token_budget` | Tokens per UTC day and month |
+| `provider_share_percent` | Share (1-100) of each provider's daily quota; unset = `GATEWAY_PROVIDER_SHARE_PERCENT` (50) |
+
+Set them when creating a key (`{"owner": "my-app", "limits": {...}}`) or later. `PUT` replaces **all** limits, so
+send every one you want to keep. Changes apply from the next request.
+
+```bash
+curl -X PUT http://localhost:8080/admin/v1/api-keys/$KEY_ID/limits   -H "Authorization: Bearer $GATEWAY_ADMIN_KEY" -H "Content-Type: application/json"   -d '{"requests_per_minute": 20, "tokens_per_minute": 8000, "monthly_budget_micros": 5000000}'
+
+curl http://localhost:8080/admin/v1/api-keys/$KEY_ID/limits -H "Authorization: Bearer $GATEWAY_ADMIN_KEY"
+```
+
+Before calling a provider the gateway holds the estimated prompt tokens plus `max_tokens`, then settles to the
+real usage. Send a small `max_tokens` when a token limit is tight. Cache hits count only against
+`requests_per_minute`.
+
+A refused request gets `429` with an error code, and `Retry-After` when waiting will help:
+
+| Code | Meaning |
+|---|---|
+| `rate_limit_exceeded` | Requests or tokens per minute |
+| `request_exceeds_token_limit` | The request alone is over `tokens_per_minute` |
+| `budget_exceeded` | A daily or monthly budget |
+| `provider_share_exceeded` | The key's share of the provider's daily quota |
+
+Keys with per-minute limits get `x-ratelimit-limit-*`, `x-ratelimit-remaining-*` and `x-ratelimit-reset-*`
+headers (`-requests` and `-tokens`). A key with a cost budget gets `403 model_not_priced` for a model without a
+price. If Redis is down the gateway answers `503 rate_limiter_unavailable`; set
+`GATEWAY_RATE_LIMIT_ON_REDIS_ERROR=allow` to serve without limits instead.
+
+Metrics: `gateway_ratelimit_rejections_total{limit}` and `gateway_ratelimit_errors_total`.
+Background: [ADR 3](docs/adr/0003-rate-limits-and-budgets.md).
 
 ## Tests
 

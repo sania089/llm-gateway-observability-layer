@@ -1,7 +1,6 @@
 package com.gateway.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -26,24 +25,27 @@ class ApiKeyServiceTest {
 
     @Test
     void createsGatewayPrefixedKeyAndStoresOnlyItsHash() {
-        var issued = service.create("billing-service", 120);
+        var issued = service.create("billing-service", 120, ApiKeyLimits.NONE);
 
-        var hash = ArgumentCaptor.forClass(String.class);
-        verify(repository).insert(eq(issued.id()), hash.capture(), eq(issued.keyPrefix()), eq("billing-service"),
-                eq(120), eq(issued.createdAt()));
+        var stored = ArgumentCaptor.forClass(ApiKeyRepository.NewApiKey.class);
+        verify(repository).insert(stored.capture());
         assertThat(issued.key()).startsWith("gw-");
-        assertThat(hash.getValue()).isEqualTo(ApiKeyService.sha256Hex(issued.key())).isNotEqualTo(issued.key());
+        assertThat(stored.getValue()).isEqualTo(new ApiKeyRepository.NewApiKey(issued.id(),
+                ApiKeyService.sha256Hex(issued.key()), issued.keyPrefix(), "billing-service", 120,
+                ApiKeyLimits.NONE, issued.createdAt()));
+        assertThat(stored.getValue().keyHash()).isNotEqualTo(issued.key());
         assertThat(issued.key()).startsWith(issued.keyPrefix());
     }
 
     @Test
     void generatesDifferentKeysEachTime() {
-        assertThat(service.create("a", null).key()).isNotEqualTo(service.create("a", null).key());
+        assertThat(service.create("a", null, ApiKeyLimits.NONE).key())
+                .isNotEqualTo(service.create("a", null, ApiKeyLimits.NONE).key());
     }
 
     @Test
     void authenticatesByLookingUpTheHashOfThePresentedKey() {
-        var principal = new ApiKeyPrincipal(UUID.randomUUID(), "owner", null);
+        var principal = new ApiKeyPrincipal(UUID.randomUUID(), "owner", null, ApiKeyLimits.NONE);
         when(repository.findActiveByHash(ABC_SHA256)).thenReturn(Optional.of(principal));
 
         assertThat(service.authenticate("abc")).contains(principal);

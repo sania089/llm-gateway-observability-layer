@@ -99,9 +99,8 @@ public class RequestLogWriter {
         return cost.getAsLong();
     }
 
-    /** Reasoning tokens are billed as output, and some providers include them only in the total. */
     private static int billableOutputTokens(RequestLog entry) {
-        int fromTotal = entry.totalTokens() == null ? 0 : entry.totalTokens() - entry.promptTokens();
-        return Math.max(entry.completionTokens(), fromTotal);
+        int total = entry.totalTokens() == null ? 0 : entry.totalTokens();
+        return PriceBook.billableOutputTokens(entry.promptTokens(), entry.completionTokens(), total);
     }
 }
