@@ -72,6 +72,20 @@ class OpenAiCompatibleClientTest {
                 .withHeader("Authorization", equalTo("Bearer sk-test")));
     }
 
+    /** Real providers reject unknown fields, which a WireMock stub would silently accept. */
+    @Test
+    void sendsOnlyOpenAiFieldsUpstream() {
+        wireMock.stubFor(post(urlEqualTo(PATH)).willReturn(aResponse()
+                .withHeader("Content-Type", "application/json").withBody(COMPLETION_JSON)));
+
+        client().chat(REQUEST);
+
+        wireMock.verify(postRequestedFor(urlEqualTo(PATH))
+                .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.equalToJson(
+                        """
+                        {"model":"gpt-4o-mini","messages":[{"role":"user","content":"Hello"}]}""")));
+    }
+
     @Test
     void supportsOnlyConfiguredModelPrefixes() {
         assertThat(client().supports("gpt-4o")).isTrue();

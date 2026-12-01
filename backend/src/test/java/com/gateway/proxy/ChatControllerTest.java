@@ -4,16 +4,20 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.gateway.auth.ApiKeyPrincipal;
 import com.gateway.auth.ApiKeyService;
+import com.gateway.cache.CacheDirectives;
+import com.gateway.cache.CacheLookup;
 import com.gateway.common.error.GatewayException;
 import com.gateway.provider.ChatChunk;
 import com.gateway.provider.ChatMessage;
@@ -52,7 +56,7 @@ class ChatControllerTest {
     private MockMvc mockMvc;
 
     private static final String VALID_KEY = "gw-valid";
-    private static final ApiKeyPrincipal CALLER = new ApiKeyPrincipal(UUID.randomUUID(), "tester");
+    private static final ApiKeyPrincipal CALLER = new ApiKeyPrincipal(UUID.randomUUID(), "tester", null);
 
     @MockitoBean
     private ProxyService proxyService;
@@ -63,6 +67,12 @@ class ChatControllerTest {
     @BeforeEach
     void authenticateValidKey() {
         when(apiKeyService.authenticate(VALID_KEY)).thenReturn(Optional.of(CALLER));
+        prepareReturns(CacheLookup.disabled());
+    }
+
+    private void prepareReturns(CacheLookup lookup) {
+        when(proxyService.prepare(any(ChatRequest.class), eq(CALLER), any(CacheDirectives.class)))
+                .thenReturn(new ChatExchange(null, null, null, lookup));
     }
 
     private ResultActions postChat(String body) throws Exception {
@@ -82,7 +92,7 @@ class ChatControllerTest {
         var response = new ChatResponse("chatcmpl-1", "chat.completion", 1L, "gpt-4o",
                 List.of(new ChatResponse.Choice(0, new ChatMessage("assistant", "Hi"), "stop")),
                 new ChatResponse.Usage(1, 1, 2));
-        when(proxyService.chat(any(ChatRequest.class), eq(CALLER))).thenReturn(response);
+        when(proxyService.chat(any(ChatExchange.class))).thenReturn(response);
 
         postChat("""
                 {"model":"gpt-4o","max_tokens":10,"messages":[{"role":"user","content":"Hello"}]}""")
@@ -102,9 +112,9 @@ class ChatControllerTest {
     @Test
     void streamsChunksAsSseAndEndsWithDoneMarker() throws Exception {
         doAnswer(invocation -> {
-            invocation.<Consumer<ChatChunk>>getArgument(2).accept(TEXT_CHUNK);
+            invocation.<Consumer<ChatChunk>>getArgument(1).accept(TEXT_CHUNK);
             return java.util.Optional.empty();
-        }).when(proxyService).stream(any(ChatRequest.class), eq(CALLER), any());
+        }).when(proxyService).stream(any(ChatExchange.class), any());
 
         completeAsync(postChat(STREAM_BODY))
                 .andExpect(status().isOk())
@@ -115,11 +125,37 @@ class ChatControllerTest {
     @Test
     void answersWithRealHttpErrorWhenStreamFailsBeforeFirstChunk() throws Exception {
         doThrow(new GatewayException(HttpStatus.NOT_FOUND, "invalid_request_error", "model_not_found", "nope"))
-                .when(proxyService).stream(any(ChatRequest.class), eq(CALLER), any());
+                .when(proxyService).stream(any(ChatExchange.class), any());
 
         completeAsync(postChat(STREAM_BODY))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("model_not_found"));
+    }
+
+    @Test
+    void reportsACacheMissInTheResponseHeader() throws Exception {
+        postChat("""
+                {"model":"gpt-4o","messages":[{"role":"user","content":"Hello"}]}""")
+                .andExpect(header().string("x-gateway-cache", "MISS"));
+    }
+
+    @Test
+    void reportsACacheHitInTheHeaderOfAStreamToo() throws Exception {
+        var cached = new ChatResponse("c1", "chat.completion", 1L, "gpt-4o", List.of(), null);
+        prepareReturns(new CacheLookup(Optional.of(cached), Optional.empty()));
+
+        completeAsync(postChat(STREAM_BODY)).andExpect(header().string("x-gateway-cache", "HIT"));
+    }
+
+    @Test
+    void passesTheCacheControlHeaderOn() throws Exception {
+        mockMvc.perform(post("/v1/chat/completions")
+                .header("Authorization", "Bearer " + VALID_KEY)
+                .header("Cache-Control", "no-cache")
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"model":"gpt-4o","messages":[{"role":"user","content":"Hello"}]}"""));
+
+        verify(proxyService).prepare(any(ChatRequest.class), eq(CALLER), eq(new CacheDirectives(false, true)));
     }
 
     @Test

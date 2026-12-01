@@ -26,11 +26,11 @@ class ApiKeyServiceTest {
 
     @Test
     void createsGatewayPrefixedKeyAndStoresOnlyItsHash() {
-        var issued = service.create("billing-service");
+        var issued = service.create("billing-service", 120);
 
         var hash = ArgumentCaptor.forClass(String.class);
         verify(repository).insert(eq(issued.id()), hash.capture(), eq(issued.keyPrefix()), eq("billing-service"),
-                eq(issued.createdAt()));
+                eq(120), eq(issued.createdAt()));
         assertThat(issued.key()).startsWith("gw-");
         assertThat(hash.getValue()).isEqualTo(ApiKeyService.sha256Hex(issued.key())).isNotEqualTo(issued.key());
         assertThat(issued.key()).startsWith(issued.keyPrefix());
@@ -38,12 +38,12 @@ class ApiKeyServiceTest {
 
     @Test
     void generatesDifferentKeysEachTime() {
-        assertThat(service.create("a").key()).isNotEqualTo(service.create("a").key());
+        assertThat(service.create("a", null).key()).isNotEqualTo(service.create("a", null).key());
     }
 
     @Test
     void authenticatesByLookingUpTheHashOfThePresentedKey() {
-        var principal = new ApiKeyPrincipal(UUID.randomUUID(), "owner");
+        var principal = new ApiKeyPrincipal(UUID.randomUUID(), "owner", null);
         when(repository.findActiveByHash(ABC_SHA256)).thenReturn(Optional.of(principal));
 
         assertThat(service.authenticate("abc")).contains(principal);

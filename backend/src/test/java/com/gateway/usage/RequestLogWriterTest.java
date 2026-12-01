@@ -37,12 +37,12 @@ class RequestLogWriterTest {
     }
 
     private static RequestLog entry(String model) {
-        return new RequestLog(Instant.now(), UUID.randomUUID(), model, "fake", 5, 200, 1, 2, 3, false, null);
+        return new RequestLog(Instant.now(), UUID.randomUUID(), model, "fake", 5, 200, 1, 2, 3, false, false, null);
     }
 
     private static RequestLog withTokens(String model, Integer prompt, Integer completion, Integer total) {
         return new RequestLog(Instant.now(), UUID.randomUUID(), model, "fake", 5, 200,
-                prompt, completion, total, false, null);
+                prompt, completion, total, false, false, null);
     }
 
     @SuppressWarnings("unchecked")
@@ -59,6 +59,26 @@ class RequestLogWriterTest {
     void pricesEntriesAndCostsRequestsWithoutTokensAtZero() {
         assertThat(writtenCosts(withTokens("priced", 10, 5, 15), withTokens("priced", null, null, null)))
                 .containsExactly(20L, 0L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void costsACacheHitNothingAndRecordsWhatItSaved() {
+        var writer = writerWith(10, 10);
+        writer.submit(cacheHit("priced"));
+        writer.submit(cacheHit("unlisted"));
+        writer.submit(withTokens("priced", 1, 2, 3));
+        writer.flush();
+        ArgumentCaptor<List<PricedRequestLog>> rows = ArgumentCaptor.forClass(List.class);
+        verify(repository).insertAll(rows.capture());
+
+        // 10 input at $1 and 5 output at $2 per 1M is 20 micro-dollars.
+        assertThat(rows.getValue()).extracting(PricedRequestLog::notionalCostMicros).containsExactly(0L, 0L, 5L);
+        assertThat(rows.getValue()).extracting(PricedRequestLog::savedCostMicros).containsExactly(20L, null, 0L);
+    }
+
+    private static RequestLog cacheHit(String model) {
+        return new RequestLog(Instant.now(), UUID.randomUUID(), model, "fake", 1, 200, 10, 5, 15, false, true, null);
     }
 
     @Test

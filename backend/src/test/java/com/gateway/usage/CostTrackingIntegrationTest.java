@@ -46,7 +46,12 @@ class CostTrackingIntegrationTest {
 
     private RequestLog sample(String at, String provider, String model, int prompt, int completion) {
         return new RequestLog(Instant.parse(at), keyId, model, provider, 10, 200,
-                prompt, completion, prompt + completion, false, null);
+                prompt, completion, prompt + completion, false, false, null);
+    }
+
+    private RequestLog cacheHit(String at, String provider, String model, int prompt, int completion) {
+        return new RequestLog(Instant.parse(at), keyId, model, provider, 1, 200,
+                prompt, completion, prompt + completion, false, true, null);
     }
 
     @Test
@@ -59,6 +64,8 @@ class CostTrackingIntegrationTest {
         // $0.30 / $2.50 per 1M: 300 + 1250 = 1550 micro-dollars per request.
         writer.submit(sample("2026-12-01T10:00:00Z", "gemini", "gemini-3.5-flash-lite", 1_000, 500));
         writer.submit(sample("2026-12-01T23:59:59Z", "gemini", "gemini-3.5-flash-lite", 1_000, 500));
+        // A repeat served from the cache: it costs nothing and saves another 1550.
+        writer.submit(cacheHit("2026-12-01T23:59:59Z", "gemini", "gemini-3.5-flash-lite", 1_000, 500));
         // $0.33 / $0.71 per 1M: 660 + 710 = 1370.
         writer.submit(sample("2026-12-02T00:00:00Z", "groq", "openai/gpt-oss-120b", 2_000, 1_000));
         // 3.8 Flash doubles on 2027-01-01: 750 + 3750 = 4500 before, 9000 after.
@@ -71,7 +78,8 @@ class CostTrackingIntegrationTest {
                 Instant.parse("2026-12-01T00:00:00Z"), Instant.parse("2027-01-02T00:00:00Z"));
 
         assertThat(report).containsExactly(
-                day("2026-12-01", "gemini-3.5-flash-lite", 2, 3_000, 3_100, 0),
+                new DailyCost(LocalDate.parse("2026-12-01"), keyId, "gemini-3.5-flash-lite", 3, 3_000, 3_100, 0,
+                        1, 1_500, 1_550),
                 day("2026-12-02", "openai/gpt-oss-120b", 1, 3_000, 1_370, 0),
                 day("2026-12-31", "gemini-3.8-flash", 1, 2_000, 4_500, 0),
                 day("2027-01-01", "gemini-3.8-flash", 1, 2_000, 9_000, 0),
@@ -81,6 +89,6 @@ class CostTrackingIntegrationTest {
     }
 
     private DailyCost day(String date, String model, long requests, long tokens, long cost, long unpriced) {
-        return new DailyCost(LocalDate.parse(date), keyId, model, requests, tokens, cost, unpriced);
+        return new DailyCost(LocalDate.parse(date), keyId, model, requests, tokens, cost, unpriced, 0, 0, 0);
     }
 }

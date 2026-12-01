@@ -6,7 +6,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gateway.auth.ApiKeyPrincipal;
+import com.gateway.cache.CacheDirectives;
+import com.gateway.cache.CacheProperties;
+import com.gateway.cache.ResponseCache;
 import com.gateway.common.error.GatewayException;
 import com.gateway.provider.ChatChunk;
 import com.gateway.provider.ChatMessage;
@@ -19,10 +23,12 @@ import com.gateway.usage.RequestLogWriter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 
 class ProxyServiceTest {
@@ -36,7 +42,7 @@ class ProxyServiceTest {
 
     private static final ProxyProperties PROPERTIES = new ProxyProperties(java.time.Duration.ofMinutes(1), 50, 100);
 
-    private static final ApiKeyPrincipal CALLER = new ApiKeyPrincipal(UUID.randomUUID(), "tester");
+    private static final ApiKeyPrincipal CALLER = new ApiKeyPrincipal(UUID.randomUUID(), "tester", null);
 
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final RequestLogWriter logWriter = mock(RequestLogWriter.class);
@@ -51,7 +57,23 @@ class ProxyServiceTest {
             onChunk.accept(USAGE_CHUNK);
         }
     };
-    private final ProxyService service = new ProxyService(List.of(fakeProvider), meterRegistry, PROPERTIES, recorder);
+    /** Caching is off here; CachingProxyTest covers it against a real Redis. */
+    private final ResponseCache cache = new ResponseCache(mock(StringRedisTemplate.class), new ObjectMapper(),
+            new CacheProperties(false, java.time.Duration.ofMinutes(1), 1_000), new SimpleMeterRegistry());
+    private final ProxyService service = serviceFor(fakeProvider);
+
+    private ProxyService serviceFor(ProviderClient provider) {
+        return new ProxyService(List.of(provider), meterRegistry, PROPERTIES, recorder, cache);
+    }
+
+    private static ChatResponse chat(ProxyService target, ChatRequest request) {
+        return target.chat(target.prepare(request, CALLER, CacheDirectives.parse(null)));
+    }
+
+    private static Optional<ChatResponse.Usage> stream(ProxyService target, ChatRequest request,
+                                                       Consumer<ChatChunk> onChunk) {
+        return target.stream(target.prepare(request, CALLER, CacheDirectives.parse(null)), onChunk);
+    }
 
     private ChatRequest requestFor(String model) {
         return new ChatRequest(model, List.of(new ChatMessage("user", "hi")), null, null, null, null, null);
@@ -59,14 +81,14 @@ class ProxyServiceTest {
 
     @Test
     void routesToProviderSupportingTheModelAndRecordsMetric() {
-        assertThat(service.chat(requestFor("gpt-4o"), CALLER)).isSameAs(RESPONSE);
+        assertThat(chat(service, requestFor("gpt-4o"))).isSameAs(RESPONSE);
         assertThat(meterRegistry.get("gateway.provider.requests")
                 .tag("provider", "fake").tag("outcome", "success").timer().count()).isEqualTo(1);
     }
 
     @Test
     void rejectsUnknownModelWith404() {
-        assertThatThrownBy(() -> service.chat(requestFor("mystery-1"), CALLER))
+        assertThatThrownBy(() -> chat(service, requestFor("mystery-1")))
                 .isInstanceOfSatisfying(GatewayException.class,
                         ex -> assertThat(ex.status()).isEqualTo(HttpStatus.NOT_FOUND));
     }
@@ -75,7 +97,7 @@ class ProxyServiceTest {
     void streamsChunksAndReturnsUsageFromTheFinalChunk() {
         var received = new ArrayList<ChatChunk>();
 
-        var usage = service.stream(requestFor("gpt-4o"), CALLER, received::add);
+        var usage = stream(service, requestFor("gpt-4o"), received::add);
 
         assertThat(received).containsExactly(TEXT_CHUNK, USAGE_CHUNK);
         assertThat(usage).contains(USAGE);
@@ -94,8 +116,7 @@ class ProxyServiceTest {
             }
         };
 
-        var usage = new ProxyService(List.of(provider), meterRegistry, PROPERTIES, recorder)
-                .stream(requestFor("any"), CALLER, chunk -> { });
+        var usage = stream(serviceFor(provider), requestFor("any"), chunk -> { });
 
         assertThat(usage).isEmpty();
     }
@@ -104,7 +125,7 @@ class ProxyServiceTest {
     void recordsErrorOutcomeWhenStreamFails() {
         Consumer<ChatChunk> failingSink = chunk -> { throw new IllegalStateException("client gone"); };
 
-        assertThatThrownBy(() -> service.stream(requestFor("gpt-4o"), CALLER, failingSink))
+        assertThatThrownBy(() -> stream(service, requestFor("gpt-4o"), failingSink))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(meterRegistry.get("gateway.provider.requests")
@@ -116,7 +137,7 @@ class ProxyServiceTest {
         var big = new ChatRequest("gpt-4o", List.of(new ChatMessage("user", "x".repeat(51))),
                 null, null, null, null, null);
 
-        assertThatThrownBy(() -> service.chat(big, CALLER))
+        assertThatThrownBy(() -> chat(service, big))
                 .isInstanceOfSatisfying(GatewayException.class,
                         ex -> assertThat(ex.status()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE));
     }
@@ -125,7 +146,7 @@ class ProxyServiceTest {
     void rejectsNonPositiveMaxTokens() {
         var request = requestFor("gpt-4o").withMaxTokens(0);
 
-        assertThatThrownBy(() -> service.chat(request, CALLER))
+        assertThatThrownBy(() -> chat(service, request))
                 .isInstanceOfSatisfying(GatewayException.class,
                         ex -> assertThat(ex.status()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
@@ -142,11 +163,11 @@ class ProxyServiceTest {
             }
             @Override public void streamChat(ChatRequest request, Consumer<ChatChunk> onChunk) { }
         };
-        var spyService = new ProxyService(List.of(provider), meterRegistry, PROPERTIES, recorder);
+        var spyService = serviceFor(provider);
 
-        spyService.chat(requestFor("any"), CALLER);
-        spyService.chat(requestFor("any").withMaxTokens(5000), CALLER);
-        spyService.chat(requestFor("any").withMaxTokens(10), CALLER);
+        chat(spyService, requestFor("any"));
+        chat(spyService, requestFor("any").withMaxTokens(5000));
+        chat(spyService, requestFor("any").withMaxTokens(10));
 
         assertThat(seen).containsExactly(100, 100, 10);
     }
@@ -159,7 +180,7 @@ class ProxyServiceTest {
 
     @Test
     void logsProviderLatencyAndTokensForASuccessfulCall() {
-        service.chat(requestFor("gpt-4o"), CALLER);
+        chat(service, requestFor("gpt-4o"));
 
         var entry = submittedLog();
         assertThat(entry.apiKeyId()).isEqualTo(CALLER.id());
@@ -171,7 +192,7 @@ class ProxyServiceTest {
 
     @Test
     void logsTokenUsageReportedAtTheEndOfAStream() {
-        service.stream(requestFor("gpt-4o"), CALLER, chunk -> { });
+        stream(service, requestFor("gpt-4o"), chunk -> { });
 
         var entry = submittedLog();
         assertThat(entry.promptTokens()).isEqualTo(3);
@@ -195,7 +216,7 @@ class ProxyServiceTest {
         var request = new ChatRequest("m", List.of(new ChatMessage("user", "12345678")),
                 null, null, null, null, null);
 
-        new ProxyService(List.of(provider), meterRegistry, PROPERTIES, recorder).chat(request, CALLER);
+        chat(serviceFor(provider), request);
 
         var entry = submittedLog();
         assertThat(entry.promptTokens()).isEqualTo(2);
@@ -207,7 +228,7 @@ class ProxyServiceTest {
 
     @Test
     void logsStatusAndErrorCodeWhenTheModelIsUnknown() {
-        assertThatThrownBy(() -> service.chat(requestFor("mystery-1"), CALLER)).isInstanceOf(GatewayException.class);
+        assertThatThrownBy(() -> chat(service, requestFor("mystery-1"))).isInstanceOf(GatewayException.class);
 
         var entry = submittedLog();
         assertThat(entry.status()).isEqualTo(404);
@@ -221,7 +242,7 @@ class ProxyServiceTest {
     void logsClientDisconnectDuringAStreamAs499() {
         Consumer<ChatChunk> goneClient = chunk -> { throw new ClientDisconnectedException(new RuntimeException()); };
 
-        assertThatThrownBy(() -> service.stream(requestFor("gpt-4o"), CALLER, goneClient))
+        assertThatThrownBy(() -> stream(service, requestFor("gpt-4o"), goneClient))
                 .isInstanceOf(ClientDisconnectedException.class);
 
         var entry = submittedLog();

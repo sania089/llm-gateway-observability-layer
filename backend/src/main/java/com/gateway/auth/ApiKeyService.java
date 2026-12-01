@@ -25,13 +25,14 @@ public class ApiKeyService {
         this.repository = repository;
     }
 
-    public IssuedApiKey create(String owner) {
+    /** {@code cacheTtlSeconds} may be null, meaning the gateway default. */
+    public IssuedApiKey create(String owner, Integer cacheTtlSeconds) {
         String rawKey = KEY_PREFIX + randomToken();
         var id = UUID.randomUUID();
         var createdAt = Instant.now();
         String displayPrefix = rawKey.substring(0, DISPLAY_PREFIX_LENGTH);
-        repository.insert(id, sha256Hex(rawKey), displayPrefix, owner, createdAt);
-        return new IssuedApiKey(id, owner, displayPrefix, rawKey, createdAt);
+        repository.insert(id, sha256Hex(rawKey), displayPrefix, owner, cacheTtlSeconds, createdAt);
+        return new IssuedApiKey(id, owner, displayPrefix, rawKey, cacheTtlSeconds, createdAt);
     }
 
     /** Keys are 256-bit random values, so a plain hash lookup is safe (no salting or slow hashing needed). */

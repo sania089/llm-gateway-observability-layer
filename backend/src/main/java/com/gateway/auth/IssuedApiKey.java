@@ -7,5 +7,6 @@ import java.util.UUID;
 
 /** Returned once at creation; {@code key} is the only time the raw key is ever visible. */
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
-public record IssuedApiKey(UUID id, String owner, String keyPrefix, String key, Instant createdAt) {
+public record IssuedApiKey(
+        UUID id, String owner, String keyPrefix, String key, Integer cacheTtlSeconds, Instant createdAt) {
 }

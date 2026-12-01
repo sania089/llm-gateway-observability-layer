@@ -74,10 +74,19 @@ public class RequestLogWriter {
         }
     }
 
+    /** A cache hit costs nothing; the price of its tokens is what the cache saved. */
     private PricedRequestLog price(RequestLog entry, PriceBook priceBook) {
+        Long listPrice = listPriceMicros(entry, priceBook);
+        return entry.cacheHit()
+                ? new PricedRequestLog(entry, 0L, listPrice)
+                : new PricedRequestLog(entry, listPrice, 0L);
+    }
+
+    /** Null when the model has no price. */
+    private Long listPriceMicros(RequestLog entry, PriceBook priceBook) {
         // Without token counts nothing was consumed that we know of, so the request cost nothing.
         if (entry.promptTokens() == null || entry.completionTokens() == null) {
-            return new PricedRequestLog(entry, 0L);
+            return 0L;
         }
         var cost = priceBook.costMicros(entry.provider(), entry.model(), entry.createdAt(),
                 entry.promptTokens(), billableOutputTokens(entry));
@@ -85,9 +94,9 @@ public class RequestLogWriter {
             unpricedCounter.increment();
             log.warn("No price for model '{}' of provider '{}'; add a model_pricing row",
                     entry.model(), entry.provider());
-            return new PricedRequestLog(entry, null);
+            return null;
         }
-        return new PricedRequestLog(entry, cost.getAsLong());
+        return cost.getAsLong();
     }
 
     /** Reasoning tokens are billed as output, and some providers include them only in the total. */
