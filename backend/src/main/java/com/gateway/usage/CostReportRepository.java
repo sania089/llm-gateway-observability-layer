@@ -18,9 +18,13 @@ public class CostReportRepository {
                    api_key_id,
                    model,
                    count(*)                              AS requests,
-                   coalesce(sum(total_tokens), 0)        AS total_tokens,
+                   coalesce(sum(total_tokens) FILTER (WHERE NOT cache_hit), 0) AS total_tokens,
                    coalesce(sum(notional_cost_micros), 0) AS notional_cost_micros,
-                   count(*) FILTER (WHERE notional_cost_micros IS NULL) AS unpriced_requests
+                   count(*) FILTER (WHERE notional_cost_micros IS NULL
+                                       OR saved_cost_micros IS NULL)           AS unpriced_requests,
+                   count(*) FILTER (WHERE cache_hit)                           AS cache_hits,
+                   coalesce(sum(total_tokens) FILTER (WHERE cache_hit), 0)     AS saved_tokens,
+                   coalesce(sum(saved_cost_micros), 0)                         AS saved_cost_micros
             FROM request_logs
             WHERE created_at >= ? AND created_at < ?
             GROUP BY day, api_key_id, model
@@ -42,7 +46,10 @@ public class CostReportRepository {
                         rs.getLong("requests"),
                         rs.getLong("total_tokens"),
                         rs.getLong("notional_cost_micros"),
-                        rs.getLong("unpriced_requests")),
+                        rs.getLong("unpriced_requests"),
+                        rs.getLong("cache_hits"),
+                        rs.getLong("saved_tokens"),
+                        rs.getLong("saved_cost_micros")),
                 OffsetDateTime.ofInstant(from, ZoneOffset.UTC),
                 OffsetDateTime.ofInstant(to, ZoneOffset.UTC));
     }

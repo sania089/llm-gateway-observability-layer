@@ -14,7 +14,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-      # Short timeouts: quota tracking sits on the request path and must not stall it when Redis is down.
+      # Short timeouts: the cache and quota tracking sit on the request path and must not stall it when
+      # Redis is down.
       connect-timeout: 250ms
       timeout: 250ms
 
@@ -65,6 +66,11 @@ gateway:
     stream-timeout: 5m
     max-input-chars: ${GATEWAY_MAX_INPUT_CHARS:100000}
     max-output-tokens: ${GATEWAY_MAX_OUTPUT_TOKENS:2048}
+  cache:
+    # Exact-match response cache in Redis, private to each API key; a key can override the TTL (0 = off).
+    enabled: ${GATEWAY_CACHE_ENABLED:true}
+    default-ttl: ${GATEWAY_CACHE_TTL:1h}
+    max-entry-chars: 100000
   admin:
     # Guards /admin/v1/**. Blank disables the admin API (no keys can be created).
     key: ${GATEWAY_ADMIN_KEY:}
@@ -76,7 +82,8 @@ gateway:
 
 management:
   health:
-    # Redis only holds quota counters, which fail open, so losing it must not mark the gateway DOWN.
+    # Redis holds quota counters and the response cache, which both fail open, so losing it must not mark
+    # the gateway DOWN.
     redis:
       enabled: false
   endpoints:

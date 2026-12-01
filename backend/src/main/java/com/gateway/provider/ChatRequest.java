@@ -1,5 +1,6 @@
 package com.gateway.provider;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
@@ -27,6 +28,8 @@ public record ChatRequest(
     public record StreamOptions(boolean includeUsage) {
     }
 
+    /** Ignored by Jackson, which would otherwise send a "streaming" field that providers reject. */
+    @JsonIgnore
     public boolean isStreaming() {
         return Boolean.TRUE.equals(stream);
     }

@@ -161,12 +161,12 @@ Real spend is always $0 on free tiers. Cost is tracked as a **notional cost** (w
 **Done when:** every logged request has an accurate notional cost and counts toward the provider's quota usage, verified against a known sample.
 
 ### Day 6: Response caching
-- [ ] Deterministic cache key: hash of normalized (model, messages, temperature, params)
-- [ ] Redis exact-match cache with per-key TTL config
-- [ ] Skip cache for streaming-by-default? Decide and document: cache complete streams and replay them as SSE
-- [ ] Respect `Cache-Control: no-cache` and a `x-gateway-cache: HIT|MISS` response header
-- [ ] Cache hits cost $0, consume no provider quota, and are logged as such (dashboard shows "quota saved")
-- [ ] Cache hit-rate metric
+- [x] Deterministic cache key: hash of normalized (model, messages, temperature, params)
+- [x] Redis exact-match cache with per-key TTL config
+- [x] Streaming (decided, see ADR 2): cache complete streams and replay them as SSE
+- [x] Respect `Cache-Control: no-cache` and a `x-gateway-cache: HIT|MISS` response header
+- [x] Cache hits cost $0, consume no provider quota, and are logged as such (dashboard shows "quota saved")
+- [x] Cache hit-rate metric
 
 **Done when:** a repeated request returns in milliseconds, is logged as a hit, and costs $0.
 

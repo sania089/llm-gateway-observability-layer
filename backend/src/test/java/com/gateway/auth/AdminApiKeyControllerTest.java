@@ -40,8 +40,8 @@ class AdminApiKeyControllerTest {
 
     @Test
     void createsKeyAndReturnsRawKeyOnce() throws Exception {
-        when(apiKeyService.create("billing")).thenReturn(
-                new IssuedApiKey(UUID.randomUUID(), "billing", "gw-abcde", "gw-abcdefghijk", Instant.now()));
+        when(apiKeyService.create("billing", null)).thenReturn(
+                new IssuedApiKey(UUID.randomUUID(), "billing", "gw-abcde", "gw-abcdefghijk", null, Instant.now()));
 
         createKey("Bearer admin-secret", "{\"owner\":\"billing\"}")
                 .andExpect(status().isCreated())
@@ -59,6 +59,24 @@ class AdminApiKeyControllerTest {
     @Test
     void rejectsMissingAdminKey() throws Exception {
         createKey(null, "{\"owner\":\"billing\"}").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void createsAKeyWithItsOwnCacheTtl() throws Exception {
+        when(apiKeyService.create("billing", 0)).thenReturn(
+                new IssuedApiKey(UUID.randomUUID(), "billing", "gw-abcde", "gw-abcdefghijk", 0, Instant.now()));
+
+        createKey("Bearer admin-secret", "{\"owner\":\"billing\",\"cache_ttl_seconds\":0}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.cache_ttl_seconds").value(0));
+    }
+
+    @Test
+    void rejectsACacheTtlOutsideTheAllowedRange() throws Exception {
+        createKey("Bearer admin-secret", "{\"owner\":\"billing\",\"cache_ttl_seconds\":-1}")
+                .andExpect(status().isBadRequest());
+        createKey("Bearer admin-secret", "{\"owner\":\"billing\",\"cache_ttl_seconds\":604801}")
+                .andExpect(status().isBadRequest());
     }
 
     @Test

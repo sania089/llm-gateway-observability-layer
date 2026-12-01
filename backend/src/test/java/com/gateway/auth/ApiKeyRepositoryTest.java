@@ -35,15 +35,23 @@ class ApiKeyRepositoryTest {
     @Test
     void findsAnActiveKeyByItsHash() {
         var id = UUID.randomUUID();
-        repository.insert(id, "hash-active", "gw-abcde", "billing", Instant.now());
+        repository.insert(id, "hash-active", "gw-abcde", "billing", null, Instant.now());
 
         assertThat(repository.findActiveByHash("hash-active"))
-                .contains(new ApiKeyPrincipal(id, "billing"));
+                .contains(new ApiKeyPrincipal(id, "billing", null));
+    }
+
+    @Test
+    void returnsTheKeysOwnCacheTtl() {
+        var id = UUID.randomUUID();
+        repository.insert(id, "hash-ttl", "gw-abcde", "billing", 90, Instant.now());
+
+        assertThat(repository.findActiveByHash("hash-ttl")).contains(new ApiKeyPrincipal(id, "billing", 90));
     }
 
     @Test
     void doesNotFindUnknownOrRevokedKeys() {
-        repository.insert(UUID.randomUUID(), "hash-revoked", "gw-abcde", "billing", Instant.now());
+        repository.insert(UUID.randomUUID(), "hash-revoked", "gw-abcde", "billing", null, Instant.now());
         jdbcTemplate.update("UPDATE api_keys SET status = 'revoked' WHERE key_hash = 'hash-revoked'");
 
         assertThat(repository.findActiveByHash("hash-revoked")).isEmpty();

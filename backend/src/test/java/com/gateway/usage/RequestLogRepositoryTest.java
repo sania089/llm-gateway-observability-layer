@@ -39,10 +39,10 @@ class RequestLogRepositoryTest {
         var keyId = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO api_keys (id, key_hash, key_prefix, owner, created_at) "
                 + "VALUES (?, 'h', 'gw-abcde', 'o', now())", keyId);
-        var withTokens = new RequestLog(Instant.now(), keyId, "gemini-2.0-flash", "gemini", 120, 200, 3, 4, 7, false, null);
-        var failed = new RequestLog(Instant.now(), keyId, "mystery", null, 2, 404, null, null, null, false, "model_not_found");
+        var withTokens = new RequestLog(Instant.now(), keyId, "gemini-2.0-flash", "gemini", 120, 200, 3, 4, 7, false, false, null);
+        var failed = new RequestLog(Instant.now(), keyId, "mystery", null, 2, 404, null, null, null, false, false, "model_not_found");
 
-        repository.insertAll(List.of(new PricedRequestLog(withTokens, 12L), new PricedRequestLog(failed, null)));
+        repository.insertAll(List.of(new PricedRequestLog(withTokens, 12L, 0L), new PricedRequestLog(failed, null, null)));
 
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT * FROM request_logs ORDER BY id");

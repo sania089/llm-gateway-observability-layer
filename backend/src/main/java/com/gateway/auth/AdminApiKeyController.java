@@ -1,6 +1,9 @@
 package com.gateway.auth;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpHeaders;
@@ -17,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 class AdminApiKeyController {
 
     private static final int MAX_OWNER_LENGTH = 100;
+    private static final int MAX_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60;
 
     private final AdminAuthorizer adminAuthorizer;
     private final ApiKeyService apiKeyService;
@@ -26,7 +30,9 @@ class AdminApiKeyController {
         this.apiKeyService = apiKeyService;
     }
 
-    record CreateApiKeyRequest(@NotBlank @Size(max = MAX_OWNER_LENGTH) String owner) {
+    record CreateApiKeyRequest(
+            @NotBlank @Size(max = MAX_OWNER_LENGTH) String owner,
+            @JsonProperty("cache_ttl_seconds") @Min(0) @Max(MAX_CACHE_TTL_SECONDS) Integer cacheTtlSeconds) {
     }
 
     @PostMapping
@@ -34,6 +40,6 @@ class AdminApiKeyController {
     IssuedApiKey create(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
                         @Valid @RequestBody CreateApiKeyRequest request) {
         adminAuthorizer.requireAdmin(authorization);
-        return apiKeyService.create(request.owner());
+        return apiKeyService.create(request.owner(), request.cacheTtlSeconds());
     }
 }

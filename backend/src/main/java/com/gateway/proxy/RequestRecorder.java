@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /** Records the outcome of a call: its request log entry and the tokens charged to the provider's quota. */
 @Component
-class RequestRecorder {
+public class RequestRecorder {
 
     /** nginx's convention for "client closed the request"; there is no standard HTTP status for it. */
     private static final int CLIENT_CLOSED_STATUS = 499;
@@ -26,7 +26,11 @@ class RequestRecorder {
     }
 
     /** One call being recorded: who made it, for which model and provider, and when it started. */
-    record Call(ApiKeyPrincipal caller, String model, String provider, Instant startedAt) {
+    public record Call(ApiKeyPrincipal caller, String model, String provider, Instant startedAt, boolean cacheHit) {
+
+        Call servedFromCache() {
+            return new Call(caller, model, provider, startedAt, true);
+        }
     }
 
     void success(Call call, TokenCount tokens) {
@@ -44,7 +48,8 @@ class RequestRecorder {
 
     private void record(Call call, int status, TokenCount tokens, String errorCode) {
         long latencyMs = Duration.between(call.startedAt(), Instant.now()).toMillis();
-        if (tokens != null) {
+        // A cached answer reaches no provider, so it uses none of its quota.
+        if (tokens != null && !call.cacheHit()) {
             quotaTracker.recordTokens(call.provider(), tokens.total());
         }
         requestLogWriter.submit(new RequestLog(call.startedAt(), call.caller().id(), call.model(), call.provider(),
@@ -53,6 +58,7 @@ class RequestRecorder {
                 tokens == null ? null : tokens.completion(),
                 tokens == null ? null : tokens.total(),
                 tokens != null && tokens.estimated(),
+                call.cacheHit(),
                 errorCode));
     }
 }

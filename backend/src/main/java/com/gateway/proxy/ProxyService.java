@@ -1,6 +1,9 @@
 package com.gateway.proxy;
 
 import com.gateway.auth.ApiKeyPrincipal;
+import com.gateway.cache.CacheDirectives;
+import com.gateway.cache.ResponseCache;
+import com.gateway.cache.StreamReplay;
 import com.gateway.common.error.GatewayException;
 import com.gateway.provider.ChatChunk;
 import com.gateway.provider.ChatRequest;
@@ -25,25 +28,45 @@ public class ProxyService {
     private final MeterRegistry meterRegistry;
     private final ProxyProperties properties;
     private final RequestRecorder recorder;
+    private final ResponseCache cache;
 
     public ProxyService(List<ProviderClient> providers, MeterRegistry meterRegistry, ProxyProperties properties,
-                        RequestRecorder recorder) {
+                        RequestRecorder recorder, ResponseCache cache) {
         this.providers = List.copyOf(providers);
         this.meterRegistry = meterRegistry;
         this.properties = properties;
         this.recorder = recorder;
+        this.cache = cache;
     }
 
-    public ChatResponse chat(ChatRequest original, ApiKeyPrincipal caller) {
+    /** Validates the request and looks it up in the cache. A rejected request is logged here and thrown. */
+    public ChatExchange prepare(ChatRequest original, ApiKeyPrincipal caller, CacheDirectives directives) {
         var call = startCall(original.model(), caller);
         try {
             var request = enforceLimits(original);
             var provider = findProvider(request.model());
-            var response = timed(provider, () -> provider.chat(request));
-            recorder.success(call, tokensOf(request, response));
-            return response;
+            var lookup = cache.lookup(caller, request, directives);
+            return new ChatExchange(lookup.hit().isPresent() ? call.servedFromCache() : call,
+                    request, provider, lookup);
         } catch (RuntimeException ex) {
             recorder.failure(call, ex, null);
+            throw ex;
+        }
+    }
+
+    public ChatResponse chat(ChatExchange exchange) {
+        var cached = exchange.cacheLookup().hit();
+        if (cached.isPresent()) {
+            recorder.success(exchange.call(), tokensOf(exchange.request(), cached.get()));
+            return cached.get();
+        }
+        try {
+            var response = timed(exchange.provider(), () -> exchange.provider().chat(exchange.request()));
+            recorder.success(exchange.call(), tokensOf(exchange.request(), response));
+            cache.store(exchange.cacheLookup(), response);
+            return response;
+        } catch (RuntimeException ex) {
+            recorder.failure(exchange.call(), ex, null);
             throw ex;
         }
     }
@@ -52,37 +75,55 @@ public class ProxyService {
      * Streams chunks to {@code onChunk} and returns the token usage reported in the final chunk
      * (empty if the provider never sent one, e.g. the stream was aborted).
      */
-    public Optional<ChatResponse.Usage> stream(ChatRequest original, ApiKeyPrincipal caller,
-                                               Consumer<ChatChunk> onChunk) {
-        var call = startCall(original.model(), caller);
+    public Optional<ChatResponse.Usage> stream(ChatExchange exchange, Consumer<ChatChunk> onChunk) {
+        var cached = exchange.cacheLookup().hit();
+        if (cached.isPresent()) {
+            return replay(exchange, cached.get(), onChunk);
+        }
+        var request = exchange.request();
         var tally = new StreamTally();
+        var assembler = cache.assembler(exchange.cacheLookup());
         try {
-            var request = enforceLimits(original);
-            streamFromProvider(request, tally, onChunk);
+            streamFromProvider(exchange, chunk -> {
+                tally.add(chunk);
+                assembler.add(chunk);
+                onChunk.accept(chunk);
+            });
             // A completed stream was served even if it produced no chunks, so its prompt still counts.
-            recorder.success(call, tally.tokens(request).orElseGet(() -> TokenCount.estimate(request, 0)));
+            recorder.success(exchange.call(),
+                    tally.tokens(request).orElseGet(() -> TokenCount.estimate(request, 0)));
+            assembler.assemble().ifPresent(response -> cache.store(exchange.cacheLookup(), response));
             return tally.reportedUsage();
         } catch (RuntimeException ex) {
             // A stream cut off midway has already consumed tokens.
-            recorder.failure(call, ex, tally.tokens(original).orElse(null));
+            recorder.failure(exchange.call(), ex, tally.tokens(request).orElse(null));
             throw ex;
         }
     }
 
-    private void streamFromProvider(ChatRequest request, StreamTally tally, Consumer<ChatChunk> onChunk) {
-        var provider = findProvider(request.model());
-        timed(provider, () -> {
-            provider.streamChat(request, chunk -> {
-                tally.add(chunk);
-                onChunk.accept(chunk);
-            });
+    private Optional<ChatResponse.Usage> replay(ChatExchange exchange, ChatResponse cached,
+                                                Consumer<ChatChunk> onChunk) {
+        var tokens = tokensOf(exchange.request(), cached);
+        try {
+            StreamReplay.chunks(cached).forEach(onChunk);
+            recorder.success(exchange.call(), tokens);
+            return Optional.ofNullable(cached.usage());
+        } catch (RuntimeException ex) {
+            recorder.failure(exchange.call(), ex, tokens);
+            throw ex;
+        }
+    }
+
+    private void streamFromProvider(ChatExchange exchange, Consumer<ChatChunk> onChunk) {
+        timed(exchange.provider(), () -> {
+            exchange.provider().streamChat(exchange.request(), onChunk);
             return null;
         });
     }
 
     private RequestRecorder.Call startCall(String model, ApiKeyPrincipal caller) {
         String providerName = lookupProvider(model).map(ProviderClient::name).orElse(null);
-        return new RequestRecorder.Call(caller, model, providerName, Instant.now());
+        return new RequestRecorder.Call(caller, model, providerName, Instant.now(), false);
     }
 
     private static TokenCount tokensOf(ChatRequest request, ChatResponse response) {
