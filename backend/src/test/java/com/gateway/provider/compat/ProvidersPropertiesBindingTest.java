@@ -3,6 +3,7 @@ package com.gateway.provider.compat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.time.ZoneId;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -35,6 +36,10 @@ class ProvidersPropertiesBindingTest {
                 assertThat(provider.readTimeout()).isEqualTo(Duration.ofSeconds(60));
                 assertThat(provider.maxBackoff()).isEqualTo(Duration.ofSeconds(8));
             });
+            assertThat(providers.get("gemini").quota())
+                    .isEqualTo(new ProviderProperties.Quota(500, 250_000, 0, ZoneId.of("America/Los_Angeles")));
+            assertThat(providers.get("groq").quota())
+                    .isEqualTo(new ProviderProperties.Quota(1000, 8000, 200000, ZoneId.of("UTC")));
         });
     }
 }

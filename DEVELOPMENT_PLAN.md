@@ -139,24 +139,24 @@ Packages are organized **by feature**, not by layer. Each feature folder owns it
 **Done when:** both providers work, streaming and non-streaming, through one endpoint, and a burst of requests degrades to clean 429s instead of exhausting the free quota.
 
 ### Day 4: Auth, API keys, request logging
-- [ ] Tables: `api_keys` (hashed key, owner, status, limits), `request_logs`
-- [ ] Startup check: warn clearly (do not crash) if `GEMINI_API_KEY` or `GROQ_API_KEY` is unset; `/actuator/health` shows which providers are configured
-- [ ] API key generation (show once, store only a SHA-256 hash)
-- [ ] Auth filter (`Authorization: Bearer gw-...`)
-- [ ] Async request logger (bounded queue + batch insert) that never blocks the request path
-- [ ] Log: key, model, provider, latency, status, tokens, cache hit, fallback used, error
-- [ ] Indexes on `created_at`, `api_key_id`, `model`
+- [x] Tables: `api_keys` (hashed key, owner, status, limits), `request_logs`
+- [x] Startup check: warn clearly (do not crash) if `GEMINI_API_KEY` or `GROQ_API_KEY` is unset; `/actuator/health` shows which providers are configured
+- [x] API key generation (show once, store only a SHA-256 hash)
+- [x] Auth filter (`Authorization: Bearer gw-...`)
+- [x] Async request logger (bounded queue + batch insert) that never blocks the request path
+- [x] Log: key, model, provider, latency, status, tokens, cache hit, fallback used, error
+- [x] Indexes on `created_at`, `api_key_id`, `model`
 
 **Done when:** every request is authenticated and appears in `request_logs`.
 
 ### Day 5: Usage, quota and notional cost tracking
 Real spend is always $0 on free tiers. Cost is tracked as a **notional cost** (what the traffic would cost at the paid list price of the same or a comparable model) so budgets, dashboards, and cache savings stay meaningful.
-- [ ] `model_pricing` table (input/output reference price per 1M tokens, effective-from date, `free_tier` flag), seeded with Gemini and Groq list prices and editable
-- [ ] `CostCalculator`: tokens × reference price, stored per request in micro-dollars (integer, not float); also store `actual_cost_micros = 0` so real and notional are never confused
-- [ ] Free-tier quota tracking per provider: requests and tokens per minute and per day, with a remaining-quota gauge (`gateway.provider.quota.remaining`)
-- [ ] Token estimation fallback when the provider returns no usage
-- [ ] Aggregation queries: cost by key / model / day
-- [ ] Unit tests for cost math including edge cases
+- [x] `model_pricing` table (input/output reference price per 1M tokens, effective-from date, `free_tier` flag), seeded with Gemini and Groq list prices and editable
+- [x] `CostCalculator`: tokens × reference price, stored per request in micro-dollars (integer, not float); also store `actual_cost_micros = 0` so real and notional are never confused
+- [x] Free-tier quota tracking per provider: requests and tokens per minute and per day, with a remaining-quota gauge (`gateway.provider.quota.remaining`)
+- [x] Token estimation fallback when the provider returns no usage
+- [x] Aggregation queries: cost by key / model / day
+- [x] Unit tests for cost math including edge cases
 
 **Done when:** every logged request has an accurate notional cost and counts toward the provider's quota usage, verified against a known sample.
 

@@ -10,6 +10,13 @@ spring:
     password: ${POSTGRES_PASSWORD:change-me}
   flyway:
     enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Short timeouts: quota tracking sits on the request path and must not stall it when Redis is down.
+      connect-timeout: 250ms
+      timeout: 250ms
 
 server:
   shutdown: graceful
@@ -23,7 +30,14 @@ gateway:
       read-timeout: 60s
       model-prefixes: gemini-
       # Free-tier guards: keep local limits just under the provider quota (override via env).
-      requests-per-minute: ${GEMINI_RPM:10}
+      requests-per-minute: ${GEMINI_RPM:12}
+      # Gemini limits are per model; these are for gemini-3.5-flash-lite as shown in AI Studio on 2026-12-01
+      # (15 RPM). Other Flash models allow far less. 0 = unknown, no remaining gauge.
+      quota:
+        requests-per-day: ${GEMINI_RPD:500}
+        tokens-per-minute: ${GEMINI_TPM:250000}
+        tokens-per-day: ${GEMINI_TPD:0}
+        reset-zone: America/Los_Angeles
       max-concurrent: ${GEMINI_MAX_CONCURRENT:4}
       max-attempts: 3
       initial-backoff: 500ms
@@ -36,6 +50,12 @@ gateway:
       read-timeout: 60s
       model-prefixes: ${GROQ_MODEL_PREFIXES:llama-,gemma,qwen,openai/,deepseek-,mixtral-}
       requests-per-minute: ${GROQ_RPM:25}
+      # Groq limits are per model; these are the gpt-oss figures shown in the Groq console on 2026-12-01.
+      quota:
+        requests-per-day: ${GROQ_RPD:1000}
+        tokens-per-minute: ${GROQ_TPM:8000}
+        tokens-per-day: ${GROQ_TPD:200000}
+        reset-zone: UTC
       max-concurrent: ${GROQ_MAX_CONCURRENT:4}
       max-attempts: 3
       initial-backoff: 500ms
@@ -55,6 +75,10 @@ gateway:
     flush-interval: 500ms
 
 management:
+  health:
+    # Redis only holds quota counters, which fail open, so losing it must not mark the gateway DOWN.
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:

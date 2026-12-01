@@ -2,6 +2,9 @@ package com.gateway.provider.compat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.gateway.common.error.GatewayException;
 import com.gateway.provider.ChatChunk;
@@ -26,6 +29,7 @@ class ResilientProviderClientTest {
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final List<Duration> sleeps = new ArrayList<>();
+    private final ProviderQuotaTracker quotaTracker = mock(ProviderQuotaTracker.class);
 
     private static GatewayException transientFailure(Duration retryAfter) {
         return new GatewayException(HttpStatus.TOO_MANY_REQUESTS, "rate_limit_error", "provider_rate_limited",
@@ -38,11 +42,11 @@ class ResilientProviderClientTest {
 
     private ProviderProperties props(int attempts, int rpm, int concurrent, Duration maxWait) {
         return new ProviderProperties("http://x", "k", Duration.ofSeconds(1), Duration.ofSeconds(1),
-                List.of("gemini-"), attempts, Duration.ofMillis(100), Duration.ofSeconds(2), rpm, concurrent, maxWait);
+                List.of("gemini-"), attempts, Duration.ofMillis(100), Duration.ofSeconds(2), rpm, concurrent, maxWait, null);
     }
 
     private ResilientProviderClient wrap(ProviderClient delegate, ProviderProperties properties) {
-        return new ResilientProviderClient(delegate, properties, meters, sleeps::add);
+        return new ResilientProviderClient(delegate, properties, quotaTracker, meters, sleeps::add);
     }
 
     /** Fails with the given exceptions in order, then succeeds. */
@@ -89,6 +93,15 @@ class ResilientProviderClientTest {
         assertThat(delegate.calls).isEqualTo(3);
         assertThat(sleeps).hasSize(2);
         assertThat(meters.get("gateway.provider.retries").tag("provider", "scripted").counter().count()).isEqualTo(2);
+    }
+
+    @Test
+    void chargesEveryAttemptToTheQuotaIncludingRetries() {
+        var delegate = new Scripted(false, transientFailure(null));
+
+        wrap(delegate, props(3, 0, 0, null)).chat(REQUEST);
+
+        verify(quotaTracker, times(2)).recordRequest("scripted");
     }
 
     @Test
@@ -170,6 +183,8 @@ class ResilientProviderClientTest {
                     assertThat(ex.retryAfter()).isPositive();
                 });
         assertThat(delegate.calls).isEqualTo(2);
+        // A call rejected locally never reaches the provider, so it costs no quota.
+        verify(quotaTracker, times(2)).recordRequest("scripted");
     }
 
     @Test

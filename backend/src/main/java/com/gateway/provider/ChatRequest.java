@@ -31,6 +31,10 @@ public record ChatRequest(
         return Boolean.TRUE.equals(stream);
     }
 
+    public long inputCharacters() {
+        return messages.stream().mapToLong(message -> message.content().length()).sum();
+    }
+
     public ChatRequest withMaxTokens(Integer newMaxTokens) {
         return new ChatRequest(model, messages, temperature, topP, newMaxTokens, stream, streamOptions);
     }

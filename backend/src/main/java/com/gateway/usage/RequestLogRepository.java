@@ -12,8 +12,9 @@ class RequestLogRepository {
 
     private static final String INSERT = """
             INSERT INTO request_logs (created_at, api_key_id, model, provider, latency_ms, status,
-                                      prompt_tokens, completion_tokens, total_tokens, error_code)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""";
+                                      prompt_tokens, completion_tokens, total_tokens, tokens_estimated,
+                                      error_code, notional_cost_micros)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""";
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -21,8 +22,9 @@ class RequestLogRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    void insertAll(List<RequestLog> logs) {
-        jdbcTemplate.batchUpdate(INSERT, logs, logs.size(), (statement, log) -> {
+    void insertAll(List<PricedRequestLog> rows) {
+        jdbcTemplate.batchUpdate(INSERT, rows, rows.size(), (statement, row) -> {
+            var log = row.log();
             statement.setObject(1, OffsetDateTime.ofInstant(log.createdAt(), ZoneOffset.UTC));
             statement.setObject(2, log.apiKeyId());
             statement.setString(3, log.model());
@@ -32,7 +34,9 @@ class RequestLogRepository {
             statement.setObject(7, log.promptTokens(), Types.INTEGER);
             statement.setObject(8, log.completionTokens(), Types.INTEGER);
             statement.setObject(9, log.totalTokens(), Types.INTEGER);
-            statement.setString(10, log.errorCode());
+            statement.setBoolean(10, log.tokensEstimated());
+            statement.setString(11, log.errorCode());
+            statement.setObject(12, row.notionalCostMicros(), Types.BIGINT);
         });
     }
 }

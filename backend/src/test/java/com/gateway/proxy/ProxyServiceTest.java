@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.gateway.auth.ApiKeyPrincipal;
 import com.gateway.common.error.GatewayException;
@@ -12,6 +13,7 @@ import com.gateway.provider.ChatMessage;
 import com.gateway.provider.ChatRequest;
 import com.gateway.provider.ChatResponse;
 import com.gateway.provider.ProviderClient;
+import com.gateway.provider.compat.ProviderQuotaTracker;
 import com.gateway.usage.RequestLog;
 import com.gateway.usage.RequestLogWriter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -38,6 +40,8 @@ class ProxyServiceTest {
 
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final RequestLogWriter logWriter = mock(RequestLogWriter.class);
+    private final ProviderQuotaTracker quotaTracker = mock(ProviderQuotaTracker.class);
+    private final RequestRecorder recorder = new RequestRecorder(logWriter, quotaTracker);
     private final ProviderClient fakeProvider = new ProviderClient() {
         @Override public String name() { return "fake"; }
         @Override public boolean supports(String model) { return model.startsWith("gpt-"); }
@@ -47,7 +51,7 @@ class ProxyServiceTest {
             onChunk.accept(USAGE_CHUNK);
         }
     };
-    private final ProxyService service = new ProxyService(List.of(fakeProvider), meterRegistry, PROPERTIES, logWriter);
+    private final ProxyService service = new ProxyService(List.of(fakeProvider), meterRegistry, PROPERTIES, recorder);
 
     private ChatRequest requestFor(String model) {
         return new ChatRequest(model, List.of(new ChatMessage("user", "hi")), null, null, null, null, null);
@@ -90,7 +94,7 @@ class ProxyServiceTest {
             }
         };
 
-        var usage = new ProxyService(List.of(provider), meterRegistry, PROPERTIES, logWriter)
+        var usage = new ProxyService(List.of(provider), meterRegistry, PROPERTIES, recorder)
                 .stream(requestFor("any"), CALLER, chunk -> { });
 
         assertThat(usage).isEmpty();
@@ -138,7 +142,7 @@ class ProxyServiceTest {
             }
             @Override public void streamChat(ChatRequest request, Consumer<ChatChunk> onChunk) { }
         };
-        var spyService = new ProxyService(List.of(provider), meterRegistry, PROPERTIES, logWriter);
+        var spyService = new ProxyService(List.of(provider), meterRegistry, PROPERTIES, recorder);
 
         spyService.chat(requestFor("any"), CALLER);
         spyService.chat(requestFor("any").withMaxTokens(5000), CALLER);
@@ -157,14 +161,12 @@ class ProxyServiceTest {
     void logsProviderLatencyAndTokensForASuccessfulCall() {
         service.chat(requestFor("gpt-4o"), CALLER);
 
-        // RESPONSE carries no usage, so token columns stay empty.
         var entry = submittedLog();
         assertThat(entry.apiKeyId()).isEqualTo(CALLER.id());
         assertThat(entry.model()).isEqualTo("gpt-4o");
         assertThat(entry.provider()).isEqualTo("fake");
         assertThat(entry.status()).isEqualTo(200);
         assertThat(entry.errorCode()).isNull();
-        assertThat(entry.totalTokens()).isNull();
     }
 
     @Test
@@ -175,6 +177,32 @@ class ProxyServiceTest {
         assertThat(entry.promptTokens()).isEqualTo(3);
         assertThat(entry.completionTokens()).isEqualTo(4);
         assertThat(entry.totalTokens()).isEqualTo(7);
+        assertThat(entry.tokensEstimated()).isFalse();
+        verify(quotaTracker).recordTokens("fake", 7);
+    }
+
+    @Test
+    void estimatesTokensFromTextWhenTheResponseHasNoUsage() {
+        // 8 prompt characters and 12 completion characters, at about 4 per token.
+        var answer = new ChatResponse("id", "chat.completion", 1L, "m",
+                List.of(new ChatResponse.Choice(0, new ChatMessage("assistant", "twelve chars"), "stop")), null);
+        var provider = new ProviderClient() {
+            @Override public String name() { return "silent"; }
+            @Override public boolean supports(String model) { return true; }
+            @Override public ChatResponse chat(ChatRequest request) { return answer; }
+            @Override public void streamChat(ChatRequest request, Consumer<ChatChunk> onChunk) { }
+        };
+        var request = new ChatRequest("m", List.of(new ChatMessage("user", "12345678")),
+                null, null, null, null, null);
+
+        new ProxyService(List.of(provider), meterRegistry, PROPERTIES, recorder).chat(request, CALLER);
+
+        var entry = submittedLog();
+        assertThat(entry.promptTokens()).isEqualTo(2);
+        assertThat(entry.completionTokens()).isEqualTo(3);
+        assertThat(entry.totalTokens()).isEqualTo(5);
+        assertThat(entry.tokensEstimated()).isTrue();
+        verify(quotaTracker).recordTokens("silent", 5);
     }
 
     @Test
@@ -185,6 +213,8 @@ class ProxyServiceTest {
         assertThat(entry.status()).isEqualTo(404);
         assertThat(entry.errorCode()).isEqualTo("model_not_found");
         assertThat(entry.provider()).isNull();
+        assertThat(entry.totalTokens()).isNull();
+        verifyNoInteractions(quotaTracker);
     }
 
     @Test
@@ -194,6 +224,10 @@ class ProxyServiceTest {
         assertThatThrownBy(() -> service.stream(requestFor("gpt-4o"), CALLER, goneClient))
                 .isInstanceOf(ClientDisconnectedException.class);
 
-        assertThat(submittedLog().status()).isEqualTo(499);
+        var entry = submittedLog();
+        assertThat(entry.status()).isEqualTo(499);
+        // The provider had already produced "Hi" (1 token) for the prompt "hi" (1 token).
+        assertThat(entry.totalTokens()).isEqualTo(2);
+        assertThat(entry.tokensEstimated()).isTrue();
     }
 }
