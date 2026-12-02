@@ -25,12 +25,17 @@ import com.gateway.provider.ChatRequest;
 import com.gateway.provider.ChatResponse;
 import com.gateway.provider.ProviderClient;
 import com.gateway.provider.compat.ProviderQuotaTracker;
+import com.gateway.provider.compat.ProvidersProperties;
+import com.gateway.routing.RouteOverrideRepository;
+import com.gateway.routing.RoutingProperties;
+import com.gateway.routing.RoutingService;
 import com.gateway.usage.RequestLog;
 import com.gateway.usage.RequestLogWriter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
@@ -102,9 +107,12 @@ class CachingProxyTest {
         var cache = new ResponseCache(redis, new ObjectMapper(),
                 new CacheProperties(true, Duration.ofMinutes(5), 10_000), meters);
         when(rateLimits.reserve(any(), any(), any(), any())).thenReturn(Reservation.NONE);
-        service = new ProxyService(List.of(provider), meters,
-                new ProxyProperties(Duration.ofMinutes(1), 1_000, 100),
-                new RequestRecorder(logWriter, quotaTracker), cache, rateLimits);
+        var recorder = new RequestRecorder(logWriter, quotaTracker);
+        var routingProperties = new RoutingProperties(Duration.ofMinutes(1), List.of());
+        var routing = new RoutingService(List.of(provider), routingProperties, new ProvidersProperties(Map.of()),
+                mock(RouteOverrideRepository.class));
+        service = new ProxyService(routing, new FallbackChain(rateLimits, recorder, routingProperties, meters),
+                meters, new ProxyProperties(Duration.ofMinutes(1), 1_000, 100), recorder, cache, rateLimits);
     }
 
     @AfterEach

@@ -26,11 +26,16 @@ import com.gateway.provider.ChatRequest;
 import com.gateway.provider.ChatResponse;
 import com.gateway.provider.ProviderClient;
 import com.gateway.provider.compat.ProviderQuotaTracker;
+import com.gateway.provider.compat.ProvidersProperties;
+import com.gateway.routing.RouteOverrideRepository;
+import com.gateway.routing.RoutingProperties;
+import com.gateway.routing.RoutingService;
 import com.gateway.usage.RequestLog;
 import com.gateway.usage.RequestLogWriter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -50,6 +55,7 @@ class ProxyServiceTest {
             List.of(), USAGE);
 
     private static final ProxyProperties PROPERTIES = new ProxyProperties(java.time.Duration.ofMinutes(1), 50, 100);
+    private static final RoutingProperties ROUTING = new RoutingProperties(java.time.Duration.ofMinutes(1), List.of());
 
     private static final ApiKeyPrincipal CALLER = new ApiKeyPrincipal(UUID.randomUUID(), "tester", null, ApiKeyLimits.NONE);
 
@@ -79,7 +85,10 @@ class ProxyServiceTest {
     }
 
     private ProxyService serviceFor(ProviderClient provider) {
-        return new ProxyService(List.of(provider), meterRegistry, PROPERTIES, recorder, cache, rateLimits);
+        var routing = new RoutingService(List.of(provider), ROUTING, new ProvidersProperties(Map.of()),
+                mock(RouteOverrideRepository.class));
+        return new ProxyService(routing, new FallbackChain(rateLimits, recorder, ROUTING, meterRegistry),
+                meterRegistry, PROPERTIES, recorder, cache, rateLimits);
     }
 
     private static ChatExchange prepare(ProxyService target, ChatRequest request) {

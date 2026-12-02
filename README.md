@@ -137,6 +137,38 @@ price. If Redis is down the gateway answers `503 rate_limiter_unavailable`; set
 Metrics: `gateway_ratelimit_rejections_total{limit}` and `gateway_ratelimit_errors_total`.
 Background: [ADR 3](docs/adr/0003-rate-limits-and-budgets.md).
 
+## Fallback and circuit breakers
+
+Each model can have an ordered fallback chain. The defaults cross providers (`gemini-3.5-flash-lite` and
+`openai/gpt-oss-120b` back each other up), so one provider's outage or used-up quota is absorbed by the other.
+Retries stay on the same model. The gateway moves to the next model when one still fails with a 5xx, a timeout or
+an upstream 429, is throttled locally, has an open circuit, has no API key, or the key has used its share of that
+provider. A bad request (4xx) or a used-up budget does not fall back.
+
+A fallback answer carries `x-gateway-fallback: gemini-3.5-flash-lite->openai/gpt-oss-120b` and is not cached.
+Streams fall back only before the first chunk. Models that cannot take the request (over their `context-window`, or
+over the provider's tokens-per-minute quota) are skipped up front; if none can, the answer is
+`413 context_length_exceeded`. No retry or fallback starts after `GATEWAY_REQUEST_BUDGET` (90s).
+
+Chains live in `gateway.routing.models` in `application.yml`. Override one without a deploy (`[]` turns fallback
+off for that model), check it, or go back to the configured chain:
+
+```bash
+curl -X PUT http://localhost:8080/admin/v1/routes -H "Authorization: Bearer $GATEWAY_ADMIN_KEY" -H "Content-Type: application/json"   -d '{"model": "gemini-3.5-flash-lite", "fallbacks": ["openai/gpt-oss-20b"]}'
+
+curl "http://localhost:8080/admin/v1/routes?model=gemini-3.5-flash-lite" -H "Authorization: Bearer $GATEWAY_ADMIN_KEY"
+
+curl -X DELETE "http://localhost:8080/admin/v1/routes?model=gemini-3.5-flash-lite" -H "Authorization: Bearer $GATEWAY_ADMIN_KEY"
+```
+
+Each provider has a circuit breaker (`gateway.circuit-breaker`): it opens when half of the last 10 calls failed,
+sends nothing for 30s (`GATEWAY_CIRCUIT_OPEN_DURATION`), then lets 2 probe calls through. While it is open, calls fail
+at once with `503 provider_circuit_open` and fall back.
+
+`request_logs.model` and `provider` are what served the request; `requested_model` is what the client asked for.
+Metrics: `gateway_routing_fallbacks_total{provider,reason}` and `resilience4j_circuitbreaker_state{name,state}`.
+Background: [ADR 4](docs/adr/0004-fallback-and-circuit-breakers.md).
+
 ## Tests
 
 ```bash

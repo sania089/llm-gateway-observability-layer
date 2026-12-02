@@ -13,8 +13,9 @@ class RequestLogRepository {
     private static final String INSERT = """
             INSERT INTO request_logs (created_at, api_key_id, model, provider, latency_ms, status,
                                       prompt_tokens, completion_tokens, total_tokens, tokens_estimated,
-                                      error_code, notional_cost_micros, cache_hit, saved_cost_micros)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""";
+                                      error_code, notional_cost_micros, cache_hit, saved_cost_micros,
+                                      requested_model, fallback_used)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""";
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -39,6 +40,8 @@ class RequestLogRepository {
             statement.setObject(12, row.notionalCostMicros(), Types.BIGINT);
             statement.setBoolean(13, log.cacheHit());
             statement.setObject(14, row.savedCostMicros(), Types.BIGINT);
+            statement.setString(15, log.requestedModel());
+            statement.setBoolean(16, log.fallbackUsed());
         });
     }
 }

@@ -5,6 +5,7 @@ import com.gateway.common.error.GatewayException;
 import com.gateway.provider.ChatResponse;
 import com.gateway.provider.compat.ProviderQuotaTracker;
 import com.gateway.ratelimit.Reservation;
+import com.gateway.routing.Target;
 import com.gateway.usage.RequestLog;
 import com.gateway.usage.RequestLogWriter;
 import java.time.Duration;
@@ -24,7 +25,7 @@ public class RequestRecorder {
     private static final int CLIENT_CLOSED_STATUS = 499;
     /** Errors raised before anything is sent upstream, so the call used none of its key's limits. */
     private static final Set<String> NEVER_SENT_CODES =
-            Set.of("provider_quota_protected", "provider_not_configured");
+            Set.of("provider_quota_protected", "provider_not_configured", "provider_circuit_open");
 
     private final RequestLogWriter requestLogWriter;
     private final ProviderQuotaTracker quotaTracker;
@@ -34,16 +35,29 @@ public class RequestRecorder {
         this.quotaTracker = quotaTracker;
     }
 
-    /** One call being recorded: who made it, for which model and provider, and when it started. */
-    public record Call(ApiKeyPrincipal caller, String model, String provider, Instant startedAt, boolean cacheHit,
-                       Reservation reservation) {
+    /**
+     * One call being recorded: who made it, which model they asked for, the model and provider it is (or was last)
+     * routed to, and when it started.
+     */
+    public record Call(ApiKeyPrincipal caller, String requestedModel, String model, String provider,
+                       Instant startedAt, boolean cacheHit, Reservation reservation) {
 
         Call servedFromCache() {
-            return new Call(caller, model, provider, startedAt, true, reservation);
+            return new Call(caller, requestedModel, model, provider, startedAt, true, reservation);
         }
 
         Call holding(Reservation held) {
-            return new Call(caller, model, provider, startedAt, cacheHit, held);
+            return new Call(caller, requestedModel, model, provider, startedAt, cacheHit, held);
+        }
+
+        /** The call holds nothing at its new target until it reserves there. */
+        Call routedTo(Target target) {
+            return new Call(caller, requestedModel, target.model(), target.provider().name(), startedAt, cacheHit,
+                    Reservation.NONE);
+        }
+
+        boolean fallbackUsed() {
+            return !requestedModel.equals(model);
         }
     }
 
@@ -60,6 +74,11 @@ public class RequestRecorder {
         }
     }
 
+    /** Settles what a failed target held, before the call falls back to the next one. */
+    void release(Call call, GatewayException failure) {
+        settleReservation(call, null, failure.code());
+    }
+
     private void record(Call call, int status, TokenCount tokens, String errorCode) {
         long latencyMs = Duration.between(call.startedAt(), Instant.now()).toMillis();
         settleReservation(call, tokens, errorCode);
@@ -67,7 +86,8 @@ public class RequestRecorder {
         if (tokens != null && !call.cacheHit()) {
             quotaTracker.recordTokens(call.provider(), tokens.total());
         }
-        requestLogWriter.submit(new RequestLog(call.startedAt(), call.caller().id(), call.model(), call.provider(),
+        requestLogWriter.submit(new RequestLog(call.startedAt(), call.caller().id(), call.requestedModel(),
+                call.model(), call.provider(),
                 (int) latencyMs, status,
                 tokens == null ? null : tokens.prompt(),
                 tokens == null ? null : tokens.completion(),

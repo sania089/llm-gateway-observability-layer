@@ -38,6 +38,11 @@ public record ChatRequest(
         return messages.stream().mapToLong(message -> message.content().length()).sum();
     }
 
+    /** The same request for another model, used when the gateway falls back. */
+    public ChatRequest withModel(String newModel) {
+        return new ChatRequest(newModel, messages, temperature, topP, maxTokens, stream, streamOptions);
+    }
+
     public ChatRequest withMaxTokens(Integer newMaxTokens) {
         return new ChatRequest(model, messages, temperature, topP, newMaxTokens, stream, streamOptions);
     }

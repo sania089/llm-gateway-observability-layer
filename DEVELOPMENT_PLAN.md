@@ -182,14 +182,14 @@ Real spend is always $0 on free tiers. Cost is tracked as a **notional cost** (w
 **Done when:** limits and budgets are enforced correctly under parallel load.
 
 ### Day 8: Fallback, retries, circuit breaker
-- [ ] Routing config: model → ordered provider/model fallback chain (YAML + DB override), e.g. `gemini-2.0-flash → llama-3.3-70b-versatile`; the default chain crosses providers so one provider's quota exhaustion or outage is absorbed by the other
-- [ ] Treat local quota rejection (`provider_quota_protected`) and upstream 429 as fallback triggers
-- [ ] Retry layer exists from Day 3 (`ResilientProviderClient`); integrate it with the chain: retries stay on the same model, fallback moves to the next, with a total time budget per request
-- [ ] Resilience4j circuit breaker per provider (opens on failure rate, half-open probing)
-- [ ] Fallback to the next model, with the response tagged `x-gateway-fallback: gemini-2.0-flash→llama-3.3-70b-versatile`
-- [ ] Per-provider timeout settings (already in YAML from Day 3)
-- [ ] Capability-aware fallback: skip targets that cannot serve the request (e.g. context too large)
-- [ ] Tests that simulate provider failure, slowness, and recovery with WireMock
+- [x] Routing config: model → ordered provider/model fallback chain (YAML + DB override), e.g. `gemini-2.0-flash → llama-3.3-70b-versatile`; the default chain crosses providers so one provider's quota exhaustion or outage is absorbed by the other
+- [x] Treat local quota rejection (`provider_quota_protected`) and upstream 429 as fallback triggers
+- [x] Retry layer exists from Day 3 (`ResilientProviderClient`); integrate it with the chain: retries stay on the same model, fallback moves to the next, with a total time budget per request
+- [x] Resilience4j circuit breaker per provider (opens on failure rate, half-open probing)
+- [x] Fallback to the next model, with the response tagged `x-gateway-fallback: gemini-2.0-flash→llama-3.3-70b-versatile`
+- [x] Per-provider timeout settings (already in YAML from Day 3)
+- [x] Capability-aware fallback: skip targets that cannot serve the request (e.g. context too large)
+- [x] Tests that simulate provider failure, slowness, and recovery with WireMock
 
 **Done when:** killing a provider mock makes traffic flow to the fallback with no client error.
 

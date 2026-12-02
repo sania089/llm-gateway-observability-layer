@@ -6,8 +6,9 @@ import java.security.MessageDigest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+/** Guards every /admin/v1 endpoint, whichever feature owns it. */
 @Component
-class AdminAuthorizer {
+public class AdminAuthorizer {
 
     private final AdminProperties properties;
 
@@ -15,7 +16,7 @@ class AdminAuthorizer {
         this.properties = properties;
     }
 
-    void requireAdmin(String authorizationHeader) {
+    public void requireAdmin(String authorizationHeader) {
         if (!properties.isEnabled()) {
             throw new GatewayException(HttpStatus.FORBIDDEN, "invalid_request_error", "admin_disabled",
                     "The admin API is disabled. Set GATEWAY_ADMIN_KEY to enable it.");

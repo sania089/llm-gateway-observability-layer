@@ -3,10 +3,15 @@ package com.gateway.usage;
 import java.time.Instant;
 import java.util.UUID;
 
-/** One row of {@code request_logs}. Deliberately has no prompt or completion text. */
+/**
+ * One row of {@code request_logs}. Deliberately has no prompt or completion text. {@code model} and
+ * {@code provider} are what served (or last tried) the request, so cost and quota follow them;
+ * {@code requestedModel} is what the client asked for.
+ */
 public record RequestLog(
         Instant createdAt,
         UUID apiKeyId,
+        String requestedModel,
         String model,
         String provider,
         int latencyMs,
@@ -22,6 +27,15 @@ public record RequestLog(
     static final int MAX_MODEL_LENGTH = 100;
 
     public RequestLog {
-        model = model.length() > MAX_MODEL_LENGTH ? model.substring(0, MAX_MODEL_LENGTH) : model;
+        requestedModel = truncate(requestedModel);
+        model = truncate(model);
+    }
+
+    public boolean fallbackUsed() {
+        return !requestedModel.equals(model);
+    }
+
+    private static String truncate(String model) {
+        return model.length() > MAX_MODEL_LENGTH ? model.substring(0, MAX_MODEL_LENGTH) : model;
     }
 }
