@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.gateway.auth.ApiKeyLimits;
 import com.gateway.auth.ApiKeyPrincipal;
 import com.gateway.auth.ApiKeyService;
 import com.gateway.cache.CacheDirectives;
@@ -23,9 +24,11 @@ import com.gateway.provider.ChatChunk;
 import com.gateway.provider.ChatMessage;
 import com.gateway.provider.ChatRequest;
 import com.gateway.provider.ChatResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,7 +59,7 @@ class ChatControllerTest {
     private MockMvc mockMvc;
 
     private static final String VALID_KEY = "gw-valid";
-    private static final ApiKeyPrincipal CALLER = new ApiKeyPrincipal(UUID.randomUUID(), "tester", null);
+    private static final ApiKeyPrincipal CALLER = new ApiKeyPrincipal(UUID.randomUUID(), "tester", null, ApiKeyLimits.NONE);
 
     @MockitoBean
     private ProxyService proxyService;
@@ -71,7 +74,7 @@ class ChatControllerTest {
     }
 
     private void prepareReturns(CacheLookup lookup) {
-        when(proxyService.prepare(any(ChatRequest.class), eq(CALLER), any(CacheDirectives.class)))
+        when(proxyService.prepare(any(ChatRequest.class), eq(CALLER), any(CacheDirectives.class), any()))
                 .thenReturn(new ChatExchange(null, null, null, lookup));
     }
 
@@ -155,7 +158,23 @@ class ChatControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         {"model":"gpt-4o","messages":[{"role":"user","content":"Hello"}]}"""));
 
-        verify(proxyService).prepare(any(ChatRequest.class), eq(CALLER), eq(new CacheDirectives(false, true)));
+        verify(proxyService).prepare(
+                any(ChatRequest.class), eq(CALLER), eq(new CacheDirectives(false, true)), any());
+    }
+
+    @Test
+    void keepsTheRateLimitHeadersOnA429AndAddsRetryAfter() throws Exception {
+        doAnswer(invocation -> {
+            invocation.<BiConsumer<String, String>>getArgument(3).accept("x-ratelimit-remaining-requests", "0");
+            throw new GatewayException(HttpStatus.TOO_MANY_REQUESTS, "rate_limit_error", "rate_limit_exceeded",
+                    "slow down", false, Duration.ofMillis(1_500));
+        }).when(proxyService).prepare(any(ChatRequest.class), eq(CALLER), any(CacheDirectives.class), any());
+
+        postChat(STREAM_BODY)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("x-ratelimit-remaining-requests", "0"))
+                .andExpect(header().string("Retry-After", "2"))
+                .andExpect(jsonPath("$.error.code").value("rate_limit_exceeded"));
     }
 
     @Test

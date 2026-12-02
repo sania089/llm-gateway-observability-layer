@@ -32,7 +32,8 @@ public class ChatController {
             @RequestAttribute(ApiKeyPrincipal.REQUEST_ATTRIBUTE) ApiKeyPrincipal caller,
             @RequestHeader(value = HttpHeaders.CACHE_CONTROL, required = false) String cacheControl,
             HttpServletResponse servletResponse) {
-        var exchange = proxyService.prepare(request, caller, CacheDirectives.parse(cacheControl));
+        var exchange = proxyService.prepare(
+                request, caller, CacheDirectives.parse(cacheControl), servletResponse::setHeader);
         servletResponse.setHeader(CACHE_HEADER, exchange.cacheStatus().name());
         return request.isStreaming() ? chatStreamer.open(exchange) : proxyService.chat(exchange);
     }

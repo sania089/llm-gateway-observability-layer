@@ -2,12 +2,20 @@ package com.gateway.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gateway.auth.ApiKeyLimits;
 import com.gateway.auth.ApiKeyPrincipal;
+import com.gateway.ratelimit.RateLimitService;
+import com.gateway.ratelimit.Reservation;
 import com.gateway.cache.CacheDirectives;
 import com.gateway.cache.CacheProperties;
 import com.gateway.cache.ResponseCache;
@@ -26,6 +34,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -42,7 +51,7 @@ class ProxyServiceTest {
 
     private static final ProxyProperties PROPERTIES = new ProxyProperties(java.time.Duration.ofMinutes(1), 50, 100);
 
-    private static final ApiKeyPrincipal CALLER = new ApiKeyPrincipal(UUID.randomUUID(), "tester", null);
+    private static final ApiKeyPrincipal CALLER = new ApiKeyPrincipal(UUID.randomUUID(), "tester", null, ApiKeyLimits.NONE);
 
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final RequestLogWriter logWriter = mock(RequestLogWriter.class);
@@ -60,19 +69,30 @@ class ProxyServiceTest {
     /** Caching is off here; CachingProxyTest covers it against a real Redis. */
     private final ResponseCache cache = new ResponseCache(mock(StringRedisTemplate.class), new ObjectMapper(),
             new CacheProperties(false, java.time.Duration.ofMinutes(1), 1_000), new SimpleMeterRegistry());
+    private final RateLimitService rateLimits = mock(RateLimitService.class);
+    private final Reservation reservation = mock(Reservation.class);
     private final ProxyService service = serviceFor(fakeProvider);
 
+    @BeforeEach
+    void admitEveryRequest() {
+        when(rateLimits.reserve(any(), any(), any(), any())).thenReturn(reservation);
+    }
+
     private ProxyService serviceFor(ProviderClient provider) {
-        return new ProxyService(List.of(provider), meterRegistry, PROPERTIES, recorder, cache);
+        return new ProxyService(List.of(provider), meterRegistry, PROPERTIES, recorder, cache, rateLimits);
+    }
+
+    private static ChatExchange prepare(ProxyService target, ChatRequest request) {
+        return target.prepare(request, CALLER, CacheDirectives.parse(null), (name, value) -> { });
     }
 
     private static ChatResponse chat(ProxyService target, ChatRequest request) {
-        return target.chat(target.prepare(request, CALLER, CacheDirectives.parse(null)));
+        return target.chat(prepare(target, request));
     }
 
     private static Optional<ChatResponse.Usage> stream(ProxyService target, ChatRequest request,
                                                        Consumer<ChatChunk> onChunk) {
-        return target.stream(target.prepare(request, CALLER, CacheDirectives.parse(null)), onChunk);
+        return target.stream(prepare(target, request), onChunk);
     }
 
     private ChatRequest requestFor(String model) {
@@ -236,6 +256,58 @@ class ProxyServiceTest {
         assertThat(entry.provider()).isNull();
         assertThat(entry.totalTokens()).isNull();
         verifyNoInteractions(quotaTracker);
+    }
+
+    @Test
+    void reservesWithTheCappedRequestAndSettlesTheReportedUsage() {
+        stream(service, requestFor("gpt-4o"), chunk -> { });
+
+        verify(rateLimits).reserve(eq(CALLER), eq("fake"), eq(requestFor("gpt-4o").withMaxTokens(100)), any());
+        verify(reservation).settle(USAGE);
+    }
+
+    @Test
+    void logsARateLimitedRequestAs429WithoutReservingOrCallingTheProvider() {
+        doThrow(new GatewayException(HttpStatus.TOO_MANY_REQUESTS, "rate_limit_error", "rate_limit_exceeded",
+                "slow down")).when(rateLimits).checkRequestRate(eq(CALLER), any());
+
+        assertThatThrownBy(() -> chat(service, requestFor("gpt-4o"))).isInstanceOf(GatewayException.class);
+
+        var entry = submittedLog();
+        assertThat(entry.status()).isEqualTo(429);
+        assertThat(entry.errorCode()).isEqualTo("rate_limit_exceeded");
+        verify(rateLimits, never()).reserve(any(), any(), any(), any());
+        assertThat(meterRegistry.find("gateway.provider.requests").timer()).isNull();
+    }
+
+    @Test
+    void releasesTheHeldTokensWhenTheProviderFails() {
+        var request = requestFor("any");
+
+        assertThatThrownBy(() -> chat(serviceFor(failingProvider("upstream_error")), request))
+                .isInstanceOf(GatewayException.class);
+
+        verify(reservation).settle(new ChatResponse.Usage(0, 0, 0));
+    }
+
+    @Test
+    void cancelsTheReservationWhenNothingWasSentUpstream() {
+        var request = requestFor("any");
+
+        assertThatThrownBy(() -> chat(serviceFor(failingProvider("provider_quota_protected")), request))
+                .isInstanceOf(GatewayException.class);
+
+        verify(reservation).cancel();
+        verify(reservation, never()).settle(any());
+    }
+
+    private static ProviderClient failingProvider(String errorCode) {
+        var failure = new GatewayException(HttpStatus.BAD_GATEWAY, "server_error", errorCode, "failed");
+        var provider = mock(ProviderClient.class);
+        when(provider.name()).thenReturn("failing");
+        when(provider.supports(any())).thenReturn(true);
+        when(provider.chat(any())).thenThrow(failure);
+        return provider;
     }
 
     @Test

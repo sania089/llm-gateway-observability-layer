@@ -12,6 +12,11 @@ public record PriceBook(List<ModelPrice> prices) {
         prices = List.copyOf(prices);
     }
 
+    /** Reasoning tokens are billed as output, and some providers include them only in the total. */
+    public static int billableOutputTokens(int promptTokens, int completionTokens, int totalTokens) {
+        return Math.max(completionTokens, totalTokens - promptTokens);
+    }
+
     /** Empty when the model had no price at {@code at}. */
     public OptionalLong costMicros(String provider, String model, Instant at,
                                    int promptTokens, int completionTokens) {

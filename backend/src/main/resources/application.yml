@@ -14,8 +14,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-      # Short timeouts: the cache and quota tracking sit on the request path and must not stall it when
-      # Redis is down.
+      # Short timeouts: rate limiting, the cache and quota tracking sit on the request path and must not
+      # stall it when Redis is down.
       connect-timeout: 250ms
       timeout: 250ms
 
@@ -71,6 +71,12 @@ gateway:
     enabled: ${GATEWAY_CACHE_ENABLED:true}
     default-ttl: ${GATEWAY_CACHE_TTL:1h}
     max-entry-chars: 100000
+  rate-limit:
+    # Per-key limits and budgets are set through the admin API. A key without its own provider share may use
+    # this much of each provider's daily free-tier quota (100 = no restriction).
+    default-provider-share-percent: ${GATEWAY_PROVIDER_SHARE_PERCENT:50}
+    # When Redis is unreachable: reject = answer 503 (fail safe), allow = serve without limits.
+    on-redis-error: ${GATEWAY_RATE_LIMIT_ON_REDIS_ERROR:reject}
   admin:
     # Guards /admin/v1/**. Blank disables the admin API (no keys can be created).
     key: ${GATEWAY_ADMIN_KEY:}
@@ -82,8 +88,8 @@ gateway:
 
 management:
   health:
-    # Redis holds quota counters and the response cache, which both fail open, so losing it must not mark
-    # the gateway DOWN.
+    # Redis holds rate-limit state, quota counters and the response cache. What happens without it is a
+    # configured choice (gateway.rate-limit.on-redis-error), so losing it must not mark the gateway DOWN.
     redis:
       enabled: false
   endpoints:

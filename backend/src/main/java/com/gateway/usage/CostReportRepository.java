@@ -30,6 +30,12 @@ public class CostReportRepository {
             GROUP BY day, api_key_id, model
             ORDER BY day, api_key_id, model""";
 
+    private static final String KEY_SPEND = """
+            SELECT coalesce(sum(notional_cost_micros), 0)                      AS notional_cost_micros,
+                   coalesce(sum(total_tokens) FILTER (WHERE NOT cache_hit), 0) AS total_tokens
+            FROM request_logs
+            WHERE api_key_id = ? AND created_at >= ?""";
+
     private final JdbcTemplate jdbcTemplate;
 
     CostReportRepository(JdbcTemplate jdbcTemplate) {
@@ -52,5 +58,12 @@ public class CostReportRepository {
                         rs.getLong("saved_cost_micros")),
                 OffsetDateTime.ofInstant(from, ZoneOffset.UTC),
                 OffsetDateTime.ofInstant(to, ZoneOffset.UTC));
+    }
+
+    /** What one key has consumed since {@code from}. */
+    public KeySpend findSpend(UUID apiKeyId, Instant from) {
+        return jdbcTemplate.queryForObject(KEY_SPEND,
+                (rs, rowNum) -> new KeySpend(rs.getLong("notional_cost_micros"), rs.getLong("total_tokens")),
+                apiKeyId, OffsetDateTime.ofInstant(from, ZoneOffset.UTC));
     }
 }

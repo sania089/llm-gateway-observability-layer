@@ -2,14 +2,19 @@ package com.gateway.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gateway.auth.ApiKeyLimits;
 import com.gateway.auth.ApiKeyPrincipal;
+import com.gateway.ratelimit.RateLimitService;
+import com.gateway.ratelimit.Reservation;
 import com.gateway.cache.CacheDirectives;
 import com.gateway.cache.CacheProperties;
 import com.gateway.cache.CacheStatus;
@@ -44,7 +49,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class CachingProxyTest {
 
     private static final int REDIS_PORT = 6379;
-    private static final ApiKeyPrincipal CALLER = new ApiKeyPrincipal(UUID.randomUUID(), "tester", null);
+    private static final ApiKeyPrincipal CALLER = new ApiKeyPrincipal(UUID.randomUUID(), "tester", null, ApiKeyLimits.NONE);
     private static final ChatResponse.Usage USAGE = new ChatResponse.Usage(3, 4, 7);
     private static final ChatResponse ANSWER = new ChatResponse("id", "chat.completion", 1L, "m",
             List.of(new ChatResponse.Choice(0, new ChatMessage("assistant", "Hi"), "stop")), USAGE);
@@ -79,6 +84,7 @@ class CachingProxyTest {
     private final CountingProvider provider = new CountingProvider();
     private final RequestLogWriter logWriter = mock(RequestLogWriter.class);
     private final ProviderQuotaTracker quotaTracker = mock(ProviderQuotaTracker.class);
+    private final RateLimitService rateLimits = mock(RateLimitService.class);
     private LettuceConnectionFactory connectionFactory;
     private ProxyService service;
 
@@ -95,9 +101,10 @@ class CachingProxyTest {
         var meters = new SimpleMeterRegistry();
         var cache = new ResponseCache(redis, new ObjectMapper(),
                 new CacheProperties(true, Duration.ofMinutes(5), 10_000), meters);
+        when(rateLimits.reserve(any(), any(), any(), any())).thenReturn(Reservation.NONE);
         service = new ProxyService(List.of(provider), meters,
                 new ProxyProperties(Duration.ofMinutes(1), 1_000, 100),
-                new RequestRecorder(logWriter, quotaTracker), cache);
+                new RequestRecorder(logWriter, quotaTracker), cache, rateLimits);
     }
 
     @AfterEach
@@ -108,7 +115,7 @@ class CachingProxyTest {
     private ChatExchange prepare(Integer maxTokens) {
         var request = new ChatRequest("m", List.of(new ChatMessage("user", "Hello")),
                 null, null, maxTokens, null, null);
-        return service.prepare(request, CALLER, CacheDirectives.parse(null));
+        return service.prepare(request, CALLER, CacheDirectives.parse(null), (name, value) -> { });
     }
 
     private List<RequestLog> logs(int expected) {
@@ -129,6 +136,16 @@ class CachingProxyTest {
         assertThat(logs(2)).extracting(RequestLog::cacheHit).containsExactly(false, true);
         assertThat(logs(2).get(1).totalTokens()).isEqualTo(7);
         verify(quotaTracker, times(1)).recordTokens(anyString(), anyLong());
+    }
+
+    @Test
+    void checksTheRequestRateOfACacheHitButReservesNothingForIt() {
+        service.chat(prepare(null));
+
+        service.chat(prepare(null));
+
+        verify(rateLimits, times(2)).checkRequestRate(any(), any());
+        verify(rateLimits, times(1)).reserve(any(), any(), any(), any());
     }
 
     @Test

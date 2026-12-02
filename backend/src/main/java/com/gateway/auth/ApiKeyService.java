@@ -26,13 +26,23 @@ public class ApiKeyService {
     }
 
     /** {@code cacheTtlSeconds} may be null, meaning the gateway default. */
-    public IssuedApiKey create(String owner, Integer cacheTtlSeconds) {
+    public IssuedApiKey create(String owner, Integer cacheTtlSeconds, ApiKeyLimits limits) {
         String rawKey = KEY_PREFIX + randomToken();
         var id = UUID.randomUUID();
         var createdAt = Instant.now();
         String displayPrefix = rawKey.substring(0, DISPLAY_PREFIX_LENGTH);
-        repository.insert(id, sha256Hex(rawKey), displayPrefix, owner, cacheTtlSeconds, createdAt);
-        return new IssuedApiKey(id, owner, displayPrefix, rawKey, cacheTtlSeconds, createdAt);
+        repository.insert(new ApiKeyRepository.NewApiKey(
+                id, sha256Hex(rawKey), displayPrefix, owner, cacheTtlSeconds, limits, createdAt));
+        return new IssuedApiKey(id, owner, displayPrefix, rawKey, cacheTtlSeconds, limits, createdAt);
+    }
+
+    public Optional<ApiKeyLimits> findLimits(UUID id) {
+        return repository.findLimits(id);
+    }
+
+    /** Takes effect from the key's next request. False when there is no such key. */
+    public boolean updateLimits(UUID id, ApiKeyLimits limits) {
+        return repository.updateLimits(id, limits);
     }
 
     /** Keys are 256-bit random values, so a plain hash lookup is safe (no salting or slow hashing needed). */

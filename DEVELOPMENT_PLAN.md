@@ -171,13 +171,13 @@ Real spend is always $0 on free tiers. Cost is tracked as a **notional cost** (w
 **Done when:** a repeated request returns in milliseconds, is logged as a hit, and costs $0.
 
 ### Day 7: Rate limiting and budgets
-- [ ] Bucket4j + Redis token bucket per API key (requests/min)
-- [ ] Token-per-minute limit (uses estimated tokens before, actual after)
-- [ ] Monthly and daily budget per key, in notional dollars and/or tokens (blocks when exceeded)
-- [ ] Per-key share of the provider free-tier quota, so one key cannot use up the daily Gemini or Groq allowance for everyone
-- [ ] `429` with `Retry-After` and `x-ratelimit-*` headers
-- [ ] Limits configurable per key via admin API
-- [ ] Concurrency test: parallel requests respect limits exactly
+- [x] Bucket4j + Redis token bucket per API key (requests/min)
+- [x] Token-per-minute limit (uses estimated tokens before, actual after)
+- [x] Monthly and daily budget per key, in notional dollars and/or tokens (blocks when exceeded)
+- [x] Per-key share of the provider free-tier quota, so one key cannot use up the daily Gemini or Groq allowance for everyone
+- [x] `429` with `Retry-After` and `x-ratelimit-*` headers
+- [x] Limits configurable per key via admin API
+- [x] Concurrency test: parallel requests respect limits exactly
 
 **Done when:** limits and budgets are enforced correctly under parallel load.
 

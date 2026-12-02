@@ -1,11 +1,16 @@
 package com.gateway.auth;
 
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,10 +43,21 @@ class AdminApiKeyControllerTest {
         return mockMvc.perform(request);
     }
 
+    private static IssuedApiKey issued(Integer cacheTtlSeconds, ApiKeyLimits limits) {
+        return new IssuedApiKey(UUID.randomUUID(), "billing", "gw-abcde", "gw-abcdefghijk", cacheTtlSeconds,
+                limits, Instant.now());
+    }
+
+    private ResultActions putLimits(UUID id, String body) throws Exception {
+        return mockMvc.perform(put("/admin/v1/api-keys/{id}/limits", id)
+                .header("Authorization", "Bearer admin-secret")
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
     @Test
     void createsKeyAndReturnsRawKeyOnce() throws Exception {
-        when(apiKeyService.create("billing", null)).thenReturn(
-                new IssuedApiKey(UUID.randomUUID(), "billing", "gw-abcde", "gw-abcdefghijk", null, Instant.now()));
+        when(apiKeyService.create("billing", null, ApiKeyLimits.NONE))
+                .thenReturn(issued(null, ApiKeyLimits.NONE));
 
         createKey("Bearer admin-secret", "{\"owner\":\"billing\"}")
                 .andExpect(status().isCreated())
@@ -63,8 +79,7 @@ class AdminApiKeyControllerTest {
 
     @Test
     void createsAKeyWithItsOwnCacheTtl() throws Exception {
-        when(apiKeyService.create("billing", 0)).thenReturn(
-                new IssuedApiKey(UUID.randomUUID(), "billing", "gw-abcde", "gw-abcdefghijk", 0, Instant.now()));
+        when(apiKeyService.create("billing", 0, ApiKeyLimits.NONE)).thenReturn(issued(0, ApiKeyLimits.NONE));
 
         createKey("Bearer admin-secret", "{\"owner\":\"billing\",\"cache_ttl_seconds\":0}")
                 .andExpect(status().isCreated())
@@ -77,6 +92,79 @@ class AdminApiKeyControllerTest {
                 .andExpect(status().isBadRequest());
         createKey("Bearer admin-secret", "{\"owner\":\"billing\",\"cache_ttl_seconds\":604801}")
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createsAKeyWithLimits() throws Exception {
+        var limits = new ApiKeyLimits(10, null, null, 5_000_000L, null, null, 25);
+        when(apiKeyService.create("billing", null, limits)).thenReturn(issued(null, limits));
+
+        createKey("Bearer admin-secret", """
+                {"owner":"billing","limits":{"requests_per_minute":10,"monthly_budget_micros":5000000,
+                 "provider_share_percent":25}}""")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.limits.requests_per_minute").value(10))
+                .andExpect(jsonPath("$.limits.monthly_budget_micros").value(5_000_000));
+    }
+
+    @Test
+    void replacesTheLimitsOfAKey() throws Exception {
+        var id = UUID.randomUUID();
+        var limits = new ApiKeyLimits(null, 8_000, null, null, 100_000L, null, null);
+        when(apiKeyService.updateLimits(id, limits)).thenReturn(true);
+
+        putLimits(id, "{\"tokens_per_minute\":8000,\"daily_token_budget\":100000}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tokens_per_minute").value(8_000));
+
+        verify(apiKeyService).updateLimits(id, limits);
+    }
+
+    @Test
+    void returnsTheLimitsOfAKey() throws Exception {
+        var id = UUID.randomUUID();
+        when(apiKeyService.findLimits(id))
+                .thenReturn(Optional.of(new ApiKeyLimits(3, null, null, null, null, null, null)));
+
+        mockMvc.perform(get("/admin/v1/api-keys/{id}/limits", id).header("Authorization", "Bearer admin-secret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requests_per_minute").value(3));
+    }
+
+    @Test
+    void answers404ForTheLimitsOfAnUnknownKey() throws Exception {
+        putLimits(UUID.randomUUID(), "{}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("api_key_not_found"));
+        mockMvc.perform(get("/admin/v1/api-keys/{id}/limits", UUID.randomUUID())
+                        .header("Authorization", "Bearer admin-secret"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rejectsLimitsOutsideTheAllowedRange() throws Exception {
+        putLimits(UUID.randomUUID(), "{\"requests_per_minute\":0}").andExpect(status().isBadRequest());
+        putLimits(UUID.randomUUID(), "{\"provider_share_percent\":101}").andExpect(status().isBadRequest());
+        createKey("Bearer admin-secret", "{\"owner\":\"a\",\"limits\":{\"daily_budget_micros\":-1}}")
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(apiKeyService);
+    }
+
+    @Test
+    void rejectsAMisspeltLimitInsteadOfRemovingAllLimits() throws Exception {
+        putLimits(UUID.randomUUID(), "{\"request_per_minute\":10}").andExpect(status().isBadRequest());
+
+        verifyNoInteractions(apiKeyService);
+    }
+
+    @Test
+    void requiresTheAdminKeyToChangeLimits() throws Exception {
+        mockMvc.perform(put("/admin/v1/api-keys/{id}/limits", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(apiKeyService);
     }
 
     @Test
