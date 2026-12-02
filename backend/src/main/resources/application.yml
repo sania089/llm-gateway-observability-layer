@@ -62,6 +62,26 @@ gateway:
       initial-backoff: 500ms
       max-backoff: 8s
       throttle-max-wait: 5s
+  routing:
+    # Total time one request may spend on retries and fallbacks; no retry or fallback starts after it.
+    request-budget: ${GATEWAY_REQUEST_BUDGET:90s}
+    # Fallback chains cross providers, so one provider's outage or used-up quota is absorbed by the other.
+    # An admin override (PUT /admin/v1/routes) replaces a model's chain without a deploy. context-window is in
+    # tokens; a model without one is assumed to fit any request.
+    models:
+      - name: gemini-3.5-flash-lite
+        context-window: 1048576
+        fallbacks: [ openai/gpt-oss-120b ]
+      - name: openai/gpt-oss-120b
+        context-window: 131072
+        fallbacks: [ gemini-3.5-flash-lite ]
+  circuit-breaker:
+    # Per provider: opens when half of the last 10 calls failed (after at least 5), then probes after 30s.
+    failure-rate-percent: 50
+    window-size: 10
+    minimum-calls: 5
+    open-duration: ${GATEWAY_CIRCUIT_OPEN_DURATION:30s}
+    half-open-calls: 2
   proxy:
     stream-timeout: 5m
     max-input-chars: ${GATEWAY_MAX_INPUT_CHARS:100000}

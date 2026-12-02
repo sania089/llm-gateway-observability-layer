@@ -75,7 +75,7 @@ class ChatControllerTest {
 
     private void prepareReturns(CacheLookup lookup) {
         when(proxyService.prepare(any(ChatRequest.class), eq(CALLER), any(CacheDirectives.class), any()))
-                .thenReturn(new ChatExchange(null, null, null, lookup));
+                .thenReturn(new ChatExchange(null, null, List.of(), lookup, (name, value) -> { }));
     }
 
     private ResultActions postChat(String body) throws Exception {

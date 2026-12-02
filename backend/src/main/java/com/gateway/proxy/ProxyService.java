@@ -11,11 +11,12 @@ import com.gateway.provider.ChatResponse;
 import com.gateway.provider.ProviderClient;
 import com.gateway.ratelimit.RateLimitService;
 import com.gateway.ratelimit.Reservation;
+import com.gateway.routing.RoutingService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -27,16 +28,19 @@ public class ProxyService {
 
     private static final String METRIC_NAME = "gateway.provider.requests";
 
-    private final List<ProviderClient> providers;
+    private final RoutingService routing;
+    private final FallbackChain fallbacks;
     private final MeterRegistry meterRegistry;
     private final ProxyProperties properties;
     private final RequestRecorder recorder;
     private final ResponseCache cache;
     private final RateLimitService rateLimits;
 
-    public ProxyService(List<ProviderClient> providers, MeterRegistry meterRegistry, ProxyProperties properties,
-                        RequestRecorder recorder, ResponseCache cache, RateLimitService rateLimits) {
-        this.providers = List.copyOf(providers);
+    public ProxyService(RoutingService routing, FallbackChain fallbacks, MeterRegistry meterRegistry,
+                        ProxyProperties properties, RequestRecorder recorder, ResponseCache cache,
+                        RateLimitService rateLimits) {
+        this.routing = routing;
+        this.fallbacks = fallbacks;
         this.meterRegistry = meterRegistry;
         this.properties = properties;
         this.recorder = recorder;
@@ -45,25 +49,29 @@ public class ProxyService {
     }
 
     /**
-     * Applies the key's rate limits, validates the request and looks it up in the cache; on a miss it also
-     * reserves what the call may use. A rejected request is logged here and thrown. Rate-limit response
-     * headers are passed to {@code headers}, whether or not the request is accepted.
+     * Applies the key's rate limits, validates the request, plans its targets and looks it up in the cache; on a
+     * miss it also reserves what the call may use on the first target that admits it. A rejected request is
+     * logged here and thrown. Response headers are passed to {@code headers}, whether or not it is accepted.
      */
     public ChatExchange prepare(ChatRequest original, ApiKeyPrincipal caller, CacheDirectives directives,
                                 BiConsumer<String, String> headers) {
         var call = startCall(original.model(), caller);
+        ChatExchange exchange = null;
         try {
             rateLimits.checkRequestRate(caller, headers);
             var request = enforceLimits(original);
-            var provider = findProvider(request.model());
+            var targets = routing.plan(request);
             var lookup = cache.lookup(caller, request, directives);
+            exchange = new ChatExchange(call, request, targets, lookup, headers);
             // A cached answer costs nothing and reaches no provider, so it needs no reservation.
-            var accepted = lookup.hit().isPresent()
-                    ? call.servedFromCache()
-                    : call.holding(rateLimits.reserve(caller, provider.name(), request, headers));
-            return new ChatExchange(accepted, request, provider, lookup);
+            if (lookup.hit().isPresent()) {
+                exchange.servedFromCache();
+            } else {
+                fallbacks.admit(exchange);
+            }
+            return exchange;
         } catch (RuntimeException ex) {
-            recorder.failure(call, ex, null);
+            recorder.failure(exchange == null ? call : exchange.call(), ex, null);
             throw ex;
         }
     }
@@ -75,9 +83,10 @@ public class ProxyService {
             return cached.get();
         }
         try {
-            var response = timed(exchange.provider(), () -> exchange.provider().chat(exchange.request()));
+            var response = fallbacks.call(exchange, () -> false,
+                    (provider, request) -> timed(provider, () -> provider.chat(request)));
             recorder.success(exchange.call(), tokensOf(exchange.request(), response));
-            cache.store(exchange.cacheLookup(), response);
+            storeInCache(exchange, response);
             return response;
         } catch (RuntimeException ex) {
             recorder.failure(exchange.call(), ex, null);
@@ -97,16 +106,21 @@ public class ProxyService {
         var request = exchange.request();
         var tally = new StreamTally();
         var assembler = cache.assembler(exchange.cacheLookup());
+        var outputSent = new AtomicBoolean(false);
         try {
-            streamFromProvider(exchange, chunk -> {
-                tally.add(chunk);
-                assembler.add(chunk);
-                onChunk.accept(chunk);
-            });
+            fallbacks.call(exchange, outputSent::get, (provider, upstream) -> timed(provider, () -> {
+                provider.streamChat(upstream, chunk -> {
+                    tally.add(chunk);
+                    assembler.add(chunk);
+                    outputSent.set(true);
+                    onChunk.accept(chunk);
+                });
+                return null;
+            }));
             // A completed stream was served even if it produced no chunks, so its prompt still counts.
             recorder.success(exchange.call(),
                     tally.tokens(request).orElseGet(() -> TokenCount.estimate(request, 0)));
-            assembler.assemble().ifPresent(response -> cache.store(exchange.cacheLookup(), response));
+            assembler.assemble().ifPresent(response -> storeInCache(exchange, response));
             return tally.reportedUsage();
         } catch (RuntimeException ex) {
             // A stream cut off midway has already consumed tokens.
@@ -128,16 +142,16 @@ public class ProxyService {
         }
     }
 
-    private void streamFromProvider(ChatExchange exchange, Consumer<ChatChunk> onChunk) {
-        timed(exchange.provider(), () -> {
-            exchange.provider().streamChat(exchange.request(), onChunk);
-            return null;
-        });
+    /** A fallback's answer is not what the client asked for, so it is not cached as the requested model's. */
+    private void storeInCache(ChatExchange exchange, ChatResponse response) {
+        if (!exchange.call().fallbackUsed()) {
+            cache.store(exchange.cacheLookup(), response);
+        }
     }
 
     private RequestRecorder.Call startCall(String model, ApiKeyPrincipal caller) {
-        String providerName = lookupProvider(model).map(ProviderClient::name).orElse(null);
-        return new RequestRecorder.Call(caller, model, providerName, Instant.now(), false, Reservation.NONE);
+        String providerName = routing.providerFor(model).map(ProviderClient::name).orElse(null);
+        return new RequestRecorder.Call(caller, model, model, providerName, Instant.now(), false, Reservation.NONE);
     }
 
     private static TokenCount tokensOf(ChatRequest request, ChatResponse response) {
@@ -172,16 +186,6 @@ public class ProxyService {
         }
         int cap = properties.maxOutputTokens();
         return requested == null || requested > cap ? request.withMaxTokens(cap) : request;
-    }
-
-    private Optional<ProviderClient> lookupProvider(String model) {
-        return providers.stream().filter(provider -> provider.supports(model)).findFirst();
-    }
-
-    private ProviderClient findProvider(String model) {
-        return lookupProvider(model)
-                .orElseThrow(() -> new GatewayException(HttpStatus.NOT_FOUND, "invalid_request_error",
-                        "model_not_found", "The model '" + model + "' is not supported"));
     }
 
     private <T> T timed(ProviderClient provider, Supplier<T> call) {

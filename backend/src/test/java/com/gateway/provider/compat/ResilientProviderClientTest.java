@@ -12,8 +12,11 @@ import com.gateway.provider.ChatMessage;
 import com.gateway.provider.ChatRequest;
 import com.gateway.provider.ChatResponse;
 import com.gateway.provider.ProviderClient;
+import com.gateway.provider.RequestDeadline;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -45,8 +48,24 @@ class ResilientProviderClientTest {
                 List.of("gemini-"), attempts, Duration.ofMillis(100), Duration.ofSeconds(2), rpm, concurrent, maxWait, null);
     }
 
+    /** Big enough that the breaker never opens unless a test means it to. */
+    private static final CircuitBreakerProperties LENIENT_BREAKER =
+            new CircuitBreakerProperties(100, 100, 100, Duration.ofMinutes(1), 1);
+    /** Opens after 4 calls of which at least half failed. */
+    private static final CircuitBreakerProperties STRICT_BREAKER =
+            new CircuitBreakerProperties(50, 4, 4, Duration.ofMinutes(1), 1);
+
     private ResilientProviderClient wrap(ProviderClient delegate, ProviderProperties properties) {
-        return new ResilientProviderClient(delegate, properties, quotaTracker, meters, sleeps::add);
+        return wrap(delegate, properties, breaker(LENIENT_BREAKER));
+    }
+
+    private ResilientProviderClient wrap(ProviderClient delegate, ProviderProperties properties,
+                                         CircuitBreaker breaker) {
+        return new ResilientProviderClient(delegate, properties, breaker, quotaTracker, meters, sleeps::add);
+    }
+
+    private static CircuitBreaker breaker(CircuitBreakerProperties settings) {
+        return CircuitBreaker.of("scripted", ResilientProviderClient.circuitBreakerConfig(settings));
     }
 
     /** Fails with the given exceptions in order, then succeeds. */
@@ -185,6 +204,82 @@ class ResilientProviderClientTest {
         assertThat(delegate.calls).isEqualTo(2);
         // A call rejected locally never reaches the provider, so it costs no quota.
         verify(quotaTracker, times(2)).recordRequest("scripted");
+    }
+
+    @Test
+    void opensTheCircuitAfterRepeatedProviderFailuresAndThenFailsFastWithoutCallingIt() {
+        var delegate = new Scripted(false, transientFailure(null), transientFailure(null),
+                transientFailure(null), transientFailure(null));
+        var breaker = breaker(STRICT_BREAKER);
+        var client = wrap(delegate, props(1, 0, 0, null), breaker);
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> client.chat(REQUEST)).isInstanceOf(GatewayException.class);
+        }
+
+        assertThatThrownBy(() -> client.chat(REQUEST))
+                .isInstanceOfSatisfying(GatewayException.class, ex -> {
+                    assertThat(ex.code()).isEqualTo("provider_circuit_open");
+                    assertThat(ex.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(ex.retryable()).isFalse();
+                });
+        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+        assertThat(delegate.calls).isEqualTo(4);
+        // A call refused by the breaker never reaches the provider, so it costs no quota.
+        verify(quotaTracker, times(4)).recordRequest("scripted");
+    }
+
+    @Test
+    void keepsTheCircuitClosedWhenTheProviderOnlyRejectsBadRequests() {
+        var delegate = new Scripted(false, permanentFailure(), permanentFailure(), permanentFailure(),
+                permanentFailure());
+        var breaker = breaker(STRICT_BREAKER);
+        var client = wrap(delegate, props(1, 0, 0, null), breaker);
+
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> client.chat(REQUEST)).isInstanceOf(GatewayException.class);
+        }
+
+        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+    }
+
+    @Test
+    void ignoresCallsTheLocalThrottleRejectedBecauseTheyNeverReachedTheProvider() {
+        var breaker = breaker(STRICT_BREAKER);
+        var client = wrap(new Scripted(false), props(1, 1, 0, Duration.ofMillis(10)), breaker);
+        client.chat(REQUEST);
+
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> client.chat(REQUEST)).isInstanceOfSatisfying(GatewayException.class,
+                    ex -> assertThat(ex.code()).isEqualTo("provider_quota_protected"));
+        }
+
+        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+        assertThat(breaker.getMetrics().getNumberOfFailedCalls()).isZero();
+    }
+
+    @Test
+    void closesTheCircuitAgainWhenAHalfOpenProbeSucceeds() {
+        var breaker = breaker(STRICT_BREAKER);
+        breaker.transitionToOpenState();
+        // What the breaker does on its own once openDuration has passed.
+        breaker.transitionToHalfOpenState();
+
+        var response = wrap(new Scripted(false), props(1, 0, 0, null), breaker).chat(REQUEST);
+
+        assertThat(response).isSameAs(OK);
+        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+    }
+
+    @Test
+    void stopsRetryingWhenTheWaitWouldEndAfterTheRequestDeadline() {
+        var delegate = new Scripted(false, transientFailure(Duration.ofSeconds(1)));
+        var client = wrap(delegate, props(3, 0, 0, null));
+
+        assertThatThrownBy(() -> RequestDeadline.runBefore(Instant.now().plusMillis(200),
+                () -> client.chat(REQUEST))).isInstanceOf(GatewayException.class);
+
+        assertThat(delegate.calls).isEqualTo(1);
+        assertThat(sleeps).isEmpty();
     }
 
     @Test
