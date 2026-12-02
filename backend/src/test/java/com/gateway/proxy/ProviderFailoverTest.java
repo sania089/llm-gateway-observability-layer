@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.gateway.metrics.TestMetrics;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gateway.auth.ApiKeyLimits;
 import com.gateway.auth.ApiKeyPrincipal;
@@ -104,12 +105,13 @@ class ProviderFailoverTest {
                 List.of(new RoutingProperties.Model(PRIMARY_MODEL, null, List.of(FALLBACK_MODEL))));
         var providers = List.of(provider("gemini", primary.baseUrl(), "gemini-"),
                 provider("groq", fallback.baseUrl(), "openai/"));
-        var recorder = new RequestRecorder(mock(RequestLogWriter.class), mock(ProviderQuotaTracker.class));
+        var recorder = new RequestRecorder(mock(RequestLogWriter.class), mock(ProviderQuotaTracker.class),
+                TestMetrics.on(meters));
         var routing = new RoutingService(providers, routingProperties, new ProvidersProperties(Map.of()),
                 mock(RouteOverrideRepository.class));
         var cache = new ResponseCache(mock(StringRedisTemplate.class), new ObjectMapper(),
                 new CacheProperties(false, Duration.ofMinutes(1), 1_000), meters);
-        service = new ProxyService(routing, new FallbackChain(rateLimits, recorder, routingProperties, meters),
+        service = new ProxyService(routing, new FallbackChain(rateLimits, recorder, routingProperties, TestMetrics.on(meters)),
                 meters, new ProxyProperties(Duration.ofMinutes(1), 1_000, 100), recorder, cache, rateLimits,
                 new PromptService(mock(PromptRepository.class)));
     }

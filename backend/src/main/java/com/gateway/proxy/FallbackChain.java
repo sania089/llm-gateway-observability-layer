@@ -1,12 +1,12 @@
 package com.gateway.proxy;
 
 import com.gateway.common.error.GatewayException;
+import com.gateway.metrics.GatewayMetrics;
 import com.gateway.provider.ChatRequest;
 import com.gateway.provider.ProviderClient;
 import com.gateway.provider.RequestDeadline;
 import com.gateway.ratelimit.RateLimitService;
 import com.gateway.routing.RoutingProperties;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
@@ -38,14 +38,14 @@ class FallbackChain {
     private final RateLimitService rateLimits;
     private final RequestRecorder recorder;
     private final RoutingProperties properties;
-    private final MeterRegistry meterRegistry;
+    private final GatewayMetrics metrics;
 
     FallbackChain(RateLimitService rateLimits, RequestRecorder recorder, RoutingProperties properties,
-                  MeterRegistry meterRegistry) {
+                  GatewayMetrics metrics) {
         this.rateLimits = rateLimits;
         this.recorder = recorder;
         this.properties = properties;
-        this.meterRegistry = meterRegistry;
+        this.metrics = metrics;
     }
 
     /** Reserves the key's limits on the first target that admits the request. */
@@ -97,8 +97,7 @@ class FallbackChain {
     private void countFallback(ChatExchange exchange, GatewayException ex) {
         var from = exchange.target();
         log.warn("Falling back from {} ({}) after {}", from.model(), from.provider().name(), ex.code());
-        meterRegistry.counter("gateway.routing.fallbacks", "provider", from.provider().name(), "reason", ex.code())
-                .increment();
+        metrics.fallback(exchange.call().caller().id(), from.model(), from.provider().name(), ex.code());
     }
 
     /** ASCII "->" rather than an arrow, because HTTP header values must be ISO-8859-1. */

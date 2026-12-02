@@ -2,6 +2,7 @@ package com.gateway.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.gateway.metrics.TestMetrics;
 import com.gateway.cost.ModelPricingRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -59,7 +60,8 @@ class CostTrackingIntegrationTest {
         jdbcTemplate.update("INSERT INTO api_keys (id, key_hash, key_prefix, owner, created_at) "
                 + "VALUES (?, 'cost-hash', 'gw-abcde', 'o', now())", keyId);
         var writer = new RequestLogWriter(logRepository, pricingRepository,
-                new UsageProperties(10, 10, Duration.ofSeconds(1)), new SimpleMeterRegistry());
+                new UsageProperties(10, 10, Duration.ofSeconds(1)), new SimpleMeterRegistry(),
+                TestMetrics.on(new SimpleMeterRegistry()));
 
         // $0.30 / $2.50 per 1M: 300 + 1250 = 1550 micro-dollars per request.
         writer.submit(sample("2026-12-01T10:00:00Z", "gemini", "gemini-3.5-flash-lite", 1_000, 500));

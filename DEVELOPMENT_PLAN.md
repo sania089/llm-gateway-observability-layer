@@ -204,11 +204,11 @@ Real spend is always $0 on free tiers. Cost is tracked as a **notional cost** (w
 **Done when:** changing the `prod` alias changes behavior with no deploy, and stats are queryable per version.
 
 ### Day 10: Metrics and observability
-- [ ] Micrometer meters: request count, latency histogram, tokens, cost, cache hits, fallbacks, rate-limit rejections, circuit state, tagged by model/provider/key
-- [ ] Watch tag cardinality (no raw user IDs or prompt text as tags)
-- [ ] Provisioned Grafana dashboards (JSON in the repo)
-- [ ] Structured JSON logging with a correlation ID per request (`x-request-id` returned in headers)
-- [ ] Prometheus alert rules (error rate, p95 latency, circuit open)
+- [x] Micrometer meters: request count, latency histogram, tokens, cost, cache hits, fallbacks, rate-limit rejections, circuit state, tagged by model/provider/key
+- [x] Watch tag cardinality (no raw user IDs or prompt text as tags)
+- [x] Provisioned Grafana dashboards (JSON in the repo)
+- [x] Structured JSON logging with a correlation ID per request (`x-request-id` returned in headers)
+- [x] Prometheus alert rules (error rate, p95 latency, circuit open)
 
 **Done when:** `docker compose up` shows live dashboards with no manual Grafana setup.
 

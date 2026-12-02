@@ -1,0 +1,43 @@
+# promtool test rules alerts.test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{job="llm-gateway"}'
+        values: '1x20'
+      - series: 'gateway_requests_total{status="200"}'
+        values: '0+90x20'
+      - series: 'gateway_requests_total{status="502"}'
+        values: '0+10x20'
+      - series: 'gateway_request_latency_seconds_bucket{cache="miss", outcome="success", le="10.0"}'
+        values: '0+0x20'
+      - series: 'gateway_request_latency_seconds_bucket{cache="miss", outcome="success", le="30.0"}'
+        values: '0+90x20'
+      - series: 'gateway_request_latency_seconds_bucket{cache="miss", outcome="success", le="+Inf"}'
+        values: '0+90x20'
+      - series: 'resilience4j_circuitbreaker_state{name="groq", state="open"}'
+        values: '0 0 1 0x17'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: GatewayDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: GatewayHighErrorRate
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: 'More than 5% of requests are failing (10%)'}
+      - eval_time: 15m
+        alertname: GatewayHighLatencyP95
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: 'p95 latency of provider calls is above 10s (29s)'}
+      # Open for a single sample, and still firing after the circuit has left that state.
+      - eval_time: 5m
+        alertname: GatewayCircuitOpen
+        exp_alerts:
+          - exp_labels: {severity: warning, name: groq, state: open}
+            exp_annotations: {summary: 'The circuit for provider groq is open'}
+      - eval_time: 15m
+        alertname: GatewayCircuitOpen
+        exp_alerts: []

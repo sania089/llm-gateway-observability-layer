@@ -1,5 +1,6 @@
 package com.gateway.proxy;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -17,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.gateway.auth.ApiKeyLimits;
 import com.gateway.auth.ApiKeyPrincipal;
 import com.gateway.auth.ApiKeyService;
+import com.gateway.common.RequestIdFilter;
 import com.gateway.cache.CacheDirectives;
 import com.gateway.cache.CacheLookup;
 import com.gateway.common.error.GatewayException;
@@ -28,10 +30,12 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -130,6 +134,22 @@ class ChatControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("\"content\":\"Hi\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.endsWith("data:[DONE]\n\n")));
+    }
+
+    @Test
+    void streamsUnderTheRequestsCorrelationId() throws Exception {
+        var logged = new AtomicReference<String>();
+        doAnswer(invocation -> {
+            logged.set(MDC.get(RequestIdFilter.MDC_KEY));
+            return java.util.Optional.empty();
+        }).when(proxyService).stream(any(ChatExchange.class), any());
+
+        completeAsync(mockMvc.perform(post("/v1/chat/completions")
+                .header("Authorization", "Bearer " + VALID_KEY)
+                .header(RequestIdFilter.HEADER, "trace-7")
+                .contentType(MediaType.APPLICATION_JSON).content(STREAM_BODY)))
+                .andExpect(header().string(RequestIdFilter.HEADER, "trace-7"));
+        assertThat(logged).hasValue("trace-7");
     }
 
     @Test

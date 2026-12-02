@@ -1,0 +1,42 @@
+groups:
+  - name: llm-gateway
+    rules:
+      - alert: GatewayDown
+        expr: up{job="llm-gateway"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Prometheus cannot scrape the gateway
+
+      - alert: GatewayHighErrorRate
+        # Share of requests answered with a 5xx. The traffic floor keeps one failure on a quiet gateway from firing.
+        expr: |
+          sum(rate(gateway_requests_total{status=~"5.."}[5m])) / sum(rate(gateway_requests_total[5m])) > 0.05
+          and sum(increase(gateway_requests_total[5m])) >= 10
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'More than 5% of requests are failing ({{ $value | humanizePercentage }})'
+
+      - alert: GatewayHighLatencyP95
+        # Provider time included; cache hits excluded, as they would hide a slow provider.
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(gateway_request_latency_seconds_bucket{cache="miss", outcome="success"}[5m]))) > 10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'p95 latency of provider calls is above 10s ({{ $value | humanizeDuration }})'
+
+      - alert: GatewayCircuitOpen
+        # An open circuit lasts only 30s before probing, so there is no "for" delay; keep_firing_for stops
+        # it from resolving and firing again on every probe.
+        expr: resilience4j_circuitbreaker_state{state="open"} == 1
+        keep_firing_for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The circuit for provider {{ $labels.name }} is open'

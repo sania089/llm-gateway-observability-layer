@@ -22,6 +22,12 @@ spring:
 server:
   shutdown: graceful
 
+logging:
+  structured:
+    format:
+      # One JSON object per line (Elastic Common Schema), including each request's correlation ID.
+      console: ecs
+
 gateway:
   providers:
     gemini:
@@ -100,6 +106,10 @@ gateway:
   admin:
     # Guards /admin/v1/**. Blank disables the admin API (no keys can be created).
     key: ${GATEWAY_ADMIN_KEY:}
+  metrics:
+    # Distinct model and API-key tag values on the traffic meters; later ones are reported as "other".
+    max-model-tags: 50
+    max-key-tags: 100
   usage:
     # Async request-log writer: bounded queue, batched inserts; entries are dropped when the queue is full.
     queue-capacity: 10000
