@@ -38,12 +38,12 @@ class RequestLogWriterTest {
 
     private static RequestLog entry(String model) {
         return new RequestLog(Instant.now(), UUID.randomUUID(), model, model, "fake", 5, 200, 1, 2, 3, false, false,
-                null);
+                null, null, null);
     }
 
     private static RequestLog withTokens(String model, Integer prompt, Integer completion, Integer total) {
         return new RequestLog(Instant.now(), UUID.randomUUID(), model, model, "fake", 5, 200,
-                prompt, completion, total, false, false, null);
+                prompt, completion, total, false, false, null, null, null);
     }
 
     @SuppressWarnings("unchecked")
@@ -80,7 +80,7 @@ class RequestLogWriterTest {
 
     private static RequestLog cacheHit(String model) {
         return new RequestLog(Instant.now(), UUID.randomUUID(), model, model, "fake", 1, 200, 10, 5, 15, false, true,
-                null);
+                null, null, null);
     }
 
     @Test

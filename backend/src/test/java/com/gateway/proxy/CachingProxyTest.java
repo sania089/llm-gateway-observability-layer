@@ -19,6 +19,8 @@ import com.gateway.cache.CacheDirectives;
 import com.gateway.cache.CacheProperties;
 import com.gateway.cache.CacheStatus;
 import com.gateway.cache.ResponseCache;
+import com.gateway.prompt.PromptRepository;
+import com.gateway.prompt.PromptService;
 import com.gateway.provider.ChatChunk;
 import com.gateway.provider.ChatMessage;
 import com.gateway.provider.ChatRequest;
@@ -112,7 +114,8 @@ class CachingProxyTest {
         var routing = new RoutingService(List.of(provider), routingProperties, new ProvidersProperties(Map.of()),
                 mock(RouteOverrideRepository.class));
         service = new ProxyService(routing, new FallbackChain(rateLimits, recorder, routingProperties, meters),
-                meters, new ProxyProperties(Duration.ofMinutes(1), 1_000, 100), recorder, cache, rateLimits);
+                meters, new ProxyProperties(Duration.ofMinutes(1), 1_000, 100), recorder, cache, rateLimits,
+                new PromptService(mock(PromptRepository.class)));
     }
 
     @AfterEach
@@ -122,7 +125,7 @@ class CachingProxyTest {
 
     private ChatExchange prepare(Integer maxTokens) {
         var request = new ChatRequest("m", List.of(new ChatMessage("user", "Hello")),
-                null, null, maxTokens, null, null);
+                null, null, maxTokens, null, null, null, null);
         return service.prepare(request, CALLER, CacheDirectives.parse(null), (name, value) -> { });
     }
 

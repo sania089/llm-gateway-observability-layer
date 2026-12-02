@@ -16,6 +16,8 @@ import com.gateway.cache.CacheLookup;
 import com.gateway.cache.ResponseCache;
 import com.gateway.cache.StreamAssembler;
 import com.gateway.common.error.GatewayException;
+import com.gateway.prompt.PromptRepository;
+import com.gateway.prompt.PromptService;
 import com.gateway.provider.ChatChunk;
 import com.gateway.provider.ChatMessage;
 import com.gateway.provider.ChatRequest;
@@ -118,7 +120,8 @@ class ProxyFallbackTest {
         var routing = new RoutingService(List.of(primary, backup), routingProperties,
                 new ProvidersProperties(Map.of()), mock(RouteOverrideRepository.class));
         return new ProxyService(routing, new FallbackChain(rateLimits, recorder, routingProperties, meters),
-                meters, new ProxyProperties(Duration.ofMinutes(1), 1_000, 100), recorder, cache, rateLimits);
+                meters, new ProxyProperties(Duration.ofMinutes(1), 1_000, 100), recorder, cache, rateLimits,
+                new PromptService(mock(PromptRepository.class)));
     }
 
     private ProxyService service() {
@@ -127,7 +130,7 @@ class ProxyFallbackTest {
 
     private ChatExchange prepare(ProxyService target) {
         var request = new ChatRequest("main-1", List.of(new ChatMessage("user", "Hello")),
-                null, null, null, null, null);
+                null, null, null, null, null, null, null);
         return target.prepare(request, CALLER, CacheDirectives.parse(null), headers::put);
     }
 

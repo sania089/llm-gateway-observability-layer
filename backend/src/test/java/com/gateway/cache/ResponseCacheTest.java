@@ -32,7 +32,7 @@ class ResponseCacheTest {
     private static final CacheDirectives DEFAULT = CacheDirectives.parse(null);
     private static final ApiKeyPrincipal CALLER = caller(null);
     private static final ChatRequest REQUEST = new ChatRequest(
-            "m", List.of(new ChatMessage("user", "Hello")), null, null, 100, null, null);
+            "m", List.of(new ChatMessage("user", "Hello")), null, null, 100, null, null, null, null);
 
     @Container
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(REDIS_PORT);

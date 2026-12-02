@@ -23,7 +23,7 @@ class CacheKeysTest {
 
     private static ChatRequest request(String model, List<ChatMessage> messages, Double temperature, Double topP,
                                        Integer maxTokens) {
-        return new ChatRequest(model, messages, temperature, topP, maxTokens, null, null);
+        return new ChatRequest(model, messages, temperature, topP, maxTokens, null, null, null, null);
     }
 
     private static ChatRequest base() {
@@ -37,7 +37,7 @@ class CacheKeysTest {
 
     @Test
     void ignoresHowTheAnswerIsDelivered() {
-        var streaming = new ChatRequest("m", HELLO, 0.5, 0.9, 100, true, new ChatRequest.StreamOptions(true));
+        var streaming = new ChatRequest("m", HELLO, 0.5, 0.9, 100, true, new ChatRequest.StreamOptions(true), null, null);
 
         assertThat(keyOf(streaming)).isEqualTo(keyOf(base()));
     }

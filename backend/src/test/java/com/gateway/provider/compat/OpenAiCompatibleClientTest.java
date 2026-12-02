@@ -36,7 +36,7 @@ class OpenAiCompatibleClientTest {
 
             """;
     private static final ChatRequest REQUEST = new ChatRequest(
-            "gpt-4o-mini", List.of(new ChatMessage("user", "Hello")), null, null, null, null, null);
+            "gpt-4o-mini", List.of(new ChatMessage("user", "Hello")), null, null, null, null, null, null, null);
 
     @RegisterExtension
     static WireMockExtension wireMock = WireMockExtension.newInstance().build();

@@ -20,6 +20,8 @@ import com.gateway.cache.CacheDirectives;
 import com.gateway.cache.CacheProperties;
 import com.gateway.cache.ResponseCache;
 import com.gateway.common.error.GatewayException;
+import com.gateway.prompt.PromptRepository;
+import com.gateway.prompt.PromptService;
 import com.gateway.provider.ChatChunk;
 import com.gateway.provider.ChatMessage;
 import com.gateway.provider.ChatRequest;
@@ -88,7 +90,8 @@ class ProxyServiceTest {
         var routing = new RoutingService(List.of(provider), ROUTING, new ProvidersProperties(Map.of()),
                 mock(RouteOverrideRepository.class));
         return new ProxyService(routing, new FallbackChain(rateLimits, recorder, ROUTING, meterRegistry),
-                meterRegistry, PROPERTIES, recorder, cache, rateLimits);
+                meterRegistry, PROPERTIES, recorder, cache, rateLimits,
+                new PromptService(mock(PromptRepository.class)));
     }
 
     private static ChatExchange prepare(ProxyService target, ChatRequest request) {
@@ -105,7 +108,7 @@ class ProxyServiceTest {
     }
 
     private ChatRequest requestFor(String model) {
-        return new ChatRequest(model, List.of(new ChatMessage("user", "hi")), null, null, null, null, null);
+        return new ChatRequest(model, List.of(new ChatMessage("user", "hi")), null, null, null, null, null, null, null);
     }
 
     @Test
@@ -164,7 +167,7 @@ class ProxyServiceTest {
     @Test
     void rejectsPromptsOverTheInputLimitWith413() {
         var big = new ChatRequest("gpt-4o", List.of(new ChatMessage("user", "x".repeat(51))),
-                null, null, null, null, null);
+                null, null, null, null, null, null, null);
 
         assertThatThrownBy(() -> chat(service, big))
                 .isInstanceOfSatisfying(GatewayException.class,
@@ -243,7 +246,7 @@ class ProxyServiceTest {
             @Override public void streamChat(ChatRequest request, Consumer<ChatChunk> onChunk) { }
         };
         var request = new ChatRequest("m", List.of(new ChatMessage("user", "12345678")),
-                null, null, null, null, null);
+                null, null, null, null, null, null, null);
 
         chat(serviceFor(provider), request);
 

@@ -2,6 +2,7 @@ package com.gateway.proxy;
 
 import com.gateway.auth.ApiKeyPrincipal;
 import com.gateway.common.error.GatewayException;
+import com.gateway.prompt.PromptRef;
 import com.gateway.provider.ChatResponse;
 import com.gateway.provider.compat.ProviderQuotaTracker;
 import com.gateway.ratelimit.Reservation;
@@ -37,23 +38,27 @@ public class RequestRecorder {
 
     /**
      * One call being recorded: who made it, which model they asked for, the model and provider it is (or was last)
-     * routed to, and when it started.
+     * routed to, and when it started. {@code prompt} is null unless the request was built from one.
      */
     public record Call(ApiKeyPrincipal caller, String requestedModel, String model, String provider,
-                       Instant startedAt, boolean cacheHit, Reservation reservation) {
+                       Instant startedAt, boolean cacheHit, Reservation reservation, PromptRef prompt) {
 
         Call servedFromCache() {
-            return new Call(caller, requestedModel, model, provider, startedAt, true, reservation);
+            return new Call(caller, requestedModel, model, provider, startedAt, true, reservation, prompt);
         }
 
         Call holding(Reservation held) {
-            return new Call(caller, requestedModel, model, provider, startedAt, cacheHit, held);
+            return new Call(caller, requestedModel, model, provider, startedAt, cacheHit, held, prompt);
         }
 
         /** The call holds nothing at its new target until it reserves there. */
         Call routedTo(Target target) {
             return new Call(caller, requestedModel, target.model(), target.provider().name(), startedAt, cacheHit,
-                    Reservation.NONE);
+                    Reservation.NONE, prompt);
+        }
+
+        Call using(PromptRef used) {
+            return new Call(caller, requestedModel, model, provider, startedAt, cacheHit, reservation, used);
         }
 
         boolean fallbackUsed() {
@@ -94,7 +99,9 @@ public class RequestRecorder {
                 tokens == null ? null : tokens.total(),
                 tokens != null && tokens.estimated(),
                 call.cacheHit(),
-                errorCode));
+                errorCode,
+                call.prompt() == null ? null : call.prompt().name(),
+                call.prompt() == null ? null : call.prompt().version()));
     }
 
     private static void settleReservation(Call call, TokenCount tokens, String errorCode) {

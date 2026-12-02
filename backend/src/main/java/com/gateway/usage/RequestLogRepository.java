@@ -14,8 +14,8 @@ class RequestLogRepository {
             INSERT INTO request_logs (created_at, api_key_id, model, provider, latency_ms, status,
                                       prompt_tokens, completion_tokens, total_tokens, tokens_estimated,
                                       error_code, notional_cost_micros, cache_hit, saved_cost_micros,
-                                      requested_model, fallback_used)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""";
+                                      requested_model, fallback_used, prompt_name, prompt_version)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""";
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -42,6 +42,8 @@ class RequestLogRepository {
             statement.setObject(14, row.savedCostMicros(), Types.BIGINT);
             statement.setString(15, log.requestedModel());
             statement.setBoolean(16, log.fallbackUsed());
+            statement.setString(17, log.promptName());
+            statement.setObject(18, log.promptVersion(), Types.INTEGER);
         });
     }
 }

@@ -60,7 +60,7 @@ class RateLimitServiceTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     /** 40 characters are an estimated 10 prompt tokens, so with max_tokens 90 the worst case is 100. */
     private static final ChatRequest REQUEST = new ChatRequest("m",
-            List.of(new ChatMessage("user", "x".repeat(40))), null, null, 90, null, null);
+            List.of(new ChatMessage("user", "x".repeat(40))), null, null, 90, null, null, null, null);
     /** $1 per 1M input and $2 per 1M output tokens: the worst case costs 10 + 180 = 190 micro-dollars. */
     private static final PriceBook PRICES = new PriceBook(List.of(
             new ModelPrice("groq", "m", 1_000_000, 2_000_000, Instant.EPOCH)));

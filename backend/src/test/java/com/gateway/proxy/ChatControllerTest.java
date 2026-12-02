@@ -113,6 +113,13 @@ class ChatControllerTest {
     }
 
     @Test
+    void acceptsAPromptReferenceInPlaceOfMessages() throws Exception {
+        postChat("""
+                {"model":"gpt-4o","prompt":"support-bot@prod","variables":{"product":"billing"}}""")
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void streamsChunksAsSseAndEndsWithDoneMarker() throws Exception {
         doAnswer(invocation -> {
             invocation.<Consumer<ChatChunk>>getArgument(1).accept(TEXT_CHUNK);
