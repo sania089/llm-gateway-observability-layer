@@ -5,6 +5,7 @@ import com.gateway.cache.CacheDirectives;
 import com.gateway.cache.ResponseCache;
 import com.gateway.cache.StreamReplay;
 import com.gateway.common.error.GatewayException;
+import com.gateway.prompt.PromptService;
 import com.gateway.provider.ChatChunk;
 import com.gateway.provider.ChatRequest;
 import com.gateway.provider.ChatResponse;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class ProxyService {
 
+    static final String PROMPT_HEADER = "x-gateway-prompt";
     private static final String METRIC_NAME = "gateway.provider.requests";
 
     private final RoutingService routing;
@@ -35,10 +37,11 @@ public class ProxyService {
     private final RequestRecorder recorder;
     private final ResponseCache cache;
     private final RateLimitService rateLimits;
+    private final PromptService prompts;
 
     public ProxyService(RoutingService routing, FallbackChain fallbacks, MeterRegistry meterRegistry,
                         ProxyProperties properties, RequestRecorder recorder, ResponseCache cache,
-                        RateLimitService rateLimits) {
+                        RateLimitService rateLimits, PromptService prompts) {
         this.routing = routing;
         this.fallbacks = fallbacks;
         this.meterRegistry = meterRegistry;
@@ -46,12 +49,14 @@ public class ProxyService {
         this.recorder = recorder;
         this.cache = cache;
         this.rateLimits = rateLimits;
+        this.prompts = prompts;
     }
 
     /**
-     * Applies the key's rate limits, validates the request, plans its targets and looks it up in the cache; on a
-     * miss it also reserves what the call may use on the first target that admits it. A rejected request is
-     * logged here and thrown. Response headers are passed to {@code headers}, whether or not it is accepted.
+     * Applies the key's rate limits, renders the prompt it names, validates the request, plans its targets and
+     * looks it up in the cache; on a miss it also reserves what the call may use on the first target that admits
+     * it. A rejected request is logged here and thrown. Response headers are passed to {@code headers}, whether
+     * or not it is accepted.
      */
     public ChatExchange prepare(ChatRequest original, ApiKeyPrincipal caller, CacheDirectives directives,
                                 BiConsumer<String, String> headers) {
@@ -59,7 +64,14 @@ public class ProxyService {
         ChatExchange exchange = null;
         try {
             rateLimits.checkRequestRate(caller, headers);
-            var request = enforceLimits(original);
+            var resolution = prompts.resolve(original, properties.maxInputChars());
+            if (resolution.prompt().isPresent()) {
+                var prompt = resolution.prompt().get();
+                call = call.using(prompt);
+                headers.accept(PROMPT_HEADER, prompt.toString());
+            }
+            // Limits, routing and the cache see the rendered messages, so moving an alias changes the cache key.
+            var request = enforceLimits(resolution.request());
             var targets = routing.plan(request);
             var lookup = cache.lookup(caller, request, directives);
             exchange = new ChatExchange(call, request, targets, lookup, headers);
@@ -151,7 +163,7 @@ public class ProxyService {
 
     private RequestRecorder.Call startCall(String model, ApiKeyPrincipal caller) {
         String providerName = routing.providerFor(model).map(ProviderClient::name).orElse(null);
-        return new RequestRecorder.Call(caller, model, model, providerName, Instant.now(), false, Reservation.NONE);
+        return new RequestRecorder.Call(caller, model, model, providerName, Instant.now(), false, Reservation.NONE, null);
     }
 
     private static TokenCount tokensOf(ChatRequest request, ChatResponse response) {

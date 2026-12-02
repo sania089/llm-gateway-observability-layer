@@ -46,12 +46,12 @@ class CostTrackingIntegrationTest {
 
     private RequestLog sample(String at, String provider, String model, int prompt, int completion) {
         return new RequestLog(Instant.parse(at), keyId, model, model, provider, 10, 200,
-                prompt, completion, prompt + completion, false, false, null);
+                prompt, completion, prompt + completion, false, false, null, null, null);
     }
 
     private RequestLog cacheHit(String at, String provider, String model, int prompt, int completion) {
         return new RequestLog(Instant.parse(at), keyId, model, model, provider, 1, 200,
-                prompt, completion, prompt + completion, false, true, null);
+                prompt, completion, prompt + completion, false, true, null, null, null);
     }
 
     @Test

@@ -27,7 +27,7 @@ final class CacheKeys {
     static String of(UUID apiKeyId, ChatRequest request, ObjectMapper objectMapper) {
         // Listing every component means a new request field does not compile until it is placed here.
         var normalized = new ChatRequest(request.model(), request.messages(), request.temperature(),
-                request.topP(), request.maxTokens(), null, null);
+                request.topP(), request.maxTokens(), null, null, null, null);
         try {
             byte[] json = objectMapper.writeValueAsBytes(new Material(apiKeyId, normalized));
             return PREFIX + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json));

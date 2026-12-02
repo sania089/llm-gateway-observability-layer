@@ -26,7 +26,7 @@ import org.springframework.http.HttpStatus;
 class ResilientProviderClientTest {
 
     private static final ChatRequest REQUEST = new ChatRequest(
-            "gemini-2.0-flash", List.of(new ChatMessage("user", "hi")), null, null, null, null, null);
+            "gemini-2.0-flash", List.of(new ChatMessage("user", "hi")), null, null, null, null, null, null, null);
     private static final ChatResponse OK = new ChatResponse("id", "chat.completion", 1L, "m", List.of(), null);
     private static final ChatChunk CHUNK = new ChatChunk("c", ChatChunk.OBJECT_TYPE, 1L, "m", List.of(), null);
 

@@ -16,6 +16,8 @@ import com.gateway.auth.ApiKeyPrincipal;
 import com.gateway.cache.CacheDirectives;
 import com.gateway.cache.CacheProperties;
 import com.gateway.cache.ResponseCache;
+import com.gateway.prompt.PromptRepository;
+import com.gateway.prompt.PromptService;
 import com.gateway.provider.ChatChunk;
 import com.gateway.provider.ChatMessage;
 import com.gateway.provider.ChatRequest;
@@ -108,12 +110,13 @@ class ProviderFailoverTest {
         var cache = new ResponseCache(mock(StringRedisTemplate.class), new ObjectMapper(),
                 new CacheProperties(false, Duration.ofMinutes(1), 1_000), meters);
         service = new ProxyService(routing, new FallbackChain(rateLimits, recorder, routingProperties, meters),
-                meters, new ProxyProperties(Duration.ofMinutes(1), 1_000, 100), recorder, cache, rateLimits);
+                meters, new ProxyProperties(Duration.ofMinutes(1), 1_000, 100), recorder, cache, rateLimits,
+                new PromptService(mock(PromptRepository.class)));
     }
 
     private ChatExchange prepare(boolean stream) {
         var request = new ChatRequest(PRIMARY_MODEL, List.of(new ChatMessage("user", "Hello")),
-                null, null, null, stream, null);
+                null, null, null, stream, null, null, null);
         return service.prepare(request, CALLER, CacheDirectives.parse(null), headers::put);
     }
 

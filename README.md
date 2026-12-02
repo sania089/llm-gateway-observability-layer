@@ -169,6 +169,46 @@ at once with `503 provider_circuit_open` and fall back.
 Metrics: `gateway_routing_fallbacks_total{provider,reason}` and `resilience4j_circuitbreaker_state{name,state}`.
 Background: [ADR 4](docs/adr/0004-fallback-and-circuit-breakers.md).
 
+## Prompt versions
+
+Prompts live in the gateway as numbered, immutable versions. An alias such as `prod` points at one of them, so
+changing behaviour is an API call, not a deploy. Templates are chat messages with `{{variable}}` placeholders.
+
+```bash
+ADMIN="Authorization: Bearer $GATEWAY_ADMIN_KEY"; JSON="Content-Type: application/json"
+P=http://localhost:8080/admin/v1/prompts
+
+# Create (version 1), add version 2, and point prod at version 1
+curl -X POST $P -H "$ADMIN" -H "$JSON" -d '{"name": "support-bot", "created_by": "me",
+  "messages": [{"role": "system", "content": "You support {{product}}."}]}'
+curl -X POST $P/support-bot/versions -H "$ADMIN" -H "$JSON" -d '{"created_by": "me",
+  "messages": [{"role": "system", "content": "You support {{product}}. Answer in two sentences."}]}'
+curl -X PUT $P/support-bot/aliases/prod -H "$ADMIN" -H "$JSON" -d '{"version": 1}'
+
+# Promote version 2, then undo it
+curl -X PUT $P/support-bot/aliases/prod -H "$ADMIN" -H "$JSON" -d '{"version": 2}'
+curl -X POST $P/support-bot/aliases/prod/rollback -H "$ADMIN"
+```
+
+Use it by naming the prompt as `name@alias` or `name@version`. The rendered messages go first, followed by any
+`messages` in the request:
+
+```bash
+curl http://localhost:8080/v1/chat/completions -H "Authorization: Bearer $GATEWAY_KEY" -H "Content-Type: application/json" \
+  -d '{"model": "gemini-3.5-flash-lite", "prompt": "support-bot@prod", "variables": {"product": "billing"},
+       "messages": [{"role": "user", "content": "Why was I charged twice?"}]}'
+```
+
+The response carries `x-gateway-prompt: support-bot@1`, and the request log records the name and version. Every
+variable the version uses must be given (`400 missing_prompt_variables`); extra ones are ignored. Rollback returns
+an alias to where it was before its last move, once. Versions are never edited or deleted, and any gateway key can
+use any prompt.
+
+Also: `GET $P`, `GET $P/{name}`, `GET $P/{name}/versions` and `GET $P/{name}/versions/{version}`. To compare
+versions, `GET $P/{name}/stats?from=2026-12-01T00:00:00Z&to=2026-12-08T00:00:00Z` (default: the last 7 days)
+returns requests, error rate, cache hits, and average latency, notional cost and tokens for each version.
+Background: [ADR 5](docs/adr/0005-prompt-versioning.md).
+
 ## Tests
 
 ```bash

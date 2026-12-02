@@ -194,12 +194,12 @@ Real spend is always $0 on free tiers. Cost is tracked as a **notional cost** (w
 **Done when:** killing a provider mock makes traffic flow to the fallback with no client error.
 
 ### Day 9: Prompt versioning
-- [ ] Tables: `prompts` (name), `prompt_versions` (version, template, variables, created_by, created_at), `prompt_aliases` (e.g. `prod`, `staging` → version)
-- [ ] CRUD API: create a prompt, add a version, promote an alias, roll back
-- [ ] Request can reference `{"prompt": "support-bot@prod", "variables": {...}}`
-- [ ] Template rendering with variable validation (reject missing variables)
-- [ ] Log the prompt name and version on every request
-- [ ] Per-version stats: avg cost, latency, error rate (compare version A vs B)
+- [x] Tables: `prompts` (name), `prompt_versions` (version, template, variables, created_by, created_at), `prompt_aliases` (e.g. `prod`, `staging` → version)
+- [x] CRUD API: create a prompt, add a version, promote an alias, roll back
+- [x] Request can reference `{"prompt": "support-bot@prod", "variables": {...}}`
+- [x] Template rendering with variable validation (reject missing variables)
+- [x] Log the prompt name and version on every request
+- [x] Per-version stats: avg cost, latency, error rate (compare version A vs B)
 
 **Done when:** changing the `prod` alias changes behavior with no deploy, and stats are queryable per version.
 

@@ -54,7 +54,7 @@ class RoutingServiceTest {
     /** About {@code promptTokens} prompt tokens (4 characters each) plus {@code maxTokens}. */
     private static ChatRequest request(String model, int promptTokens, int maxTokens) {
         return new ChatRequest(model, List.of(new ChatMessage("user", "x".repeat(promptTokens * 4))),
-                null, null, maxTokens, null, null);
+                null, null, maxTokens, null, null, null, null);
     }
 
     private static List<String> models(List<Target> targets) {
