@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.gateway.metrics.TestMetrics;
 import com.gateway.cost.ModelPrice;
 import com.gateway.cost.ModelPricingRepository;
 import com.gateway.cost.PriceBook;
@@ -33,7 +34,8 @@ class RequestLogWriterTest {
         when(pricingRepository.loadPriceBook()).thenReturn(new PriceBook(List.of(
                 new ModelPrice("fake", "priced", 1_000_000, 2_000_000, Instant.EPOCH))));
         return new RequestLogWriter(repository, pricingRepository,
-                new UsageProperties(queueCapacity, batchSize, Duration.ofMillis(10)), meterRegistry);
+                new UsageProperties(queueCapacity, batchSize, Duration.ofMillis(10)), meterRegistry,
+                TestMetrics.on(meterRegistry));
     }
 
     private static RequestLog entry(String model) {

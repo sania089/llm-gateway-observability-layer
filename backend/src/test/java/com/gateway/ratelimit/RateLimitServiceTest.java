@@ -10,6 +10,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.gateway.metrics.TestMetrics;
 import com.gateway.auth.ApiKeyLimits;
 import com.gateway.auth.ApiKeyPrincipal;
 import com.gateway.common.error.GatewayException;
@@ -111,7 +112,8 @@ class RateLimitServiceTest {
         var properties = new RateLimitProperties(100, onRedisError);
         var planner = new QuotaPlanner(new ProvidersProperties(Map.of("groq", provider)), properties, pricing, CLOCK);
         return new RateLimitService(new TokenBuckets(factory), planner,
-                new QuotaCounterStore(new StringRedisTemplate(factory), CLOCK), costReports, properties, meters, CLOCK);
+                new QuotaCounterStore(new StringRedisTemplate(factory), CLOCK), costReports, properties, meters,
+                TestMetrics.on(meters), CLOCK);
     }
 
     private static ApiKeyPrincipal caller(ApiKeyLimits limits) {
@@ -185,7 +187,7 @@ class RateLimitServiceTest {
         });
 
         assertThat(accepted).isEqualTo(10);
-        assertThat(meters.counter("gateway.ratelimit.rejections", "limit", "requests_per_minute").count())
+        assertThat(meters.get("gateway.ratelimit.rejections").tag("limit", "requests_per_minute").counter().count())
                 .isEqualTo(90);
     }
 

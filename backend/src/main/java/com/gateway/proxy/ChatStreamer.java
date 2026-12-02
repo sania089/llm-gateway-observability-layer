@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -28,7 +29,14 @@ class ChatStreamer {
 
     SseEmitter open(ChatExchange exchange) {
         var emitter = new SseEmitter(properties.streamTimeout().toMillis());
-        Thread.startVirtualThread(() -> run(exchange, emitter));
+        // The stream is written on its own thread, which must keep logging under the request's correlation ID.
+        var logContext = MDC.getCopyOfContextMap();
+        Thread.startVirtualThread(() -> {
+            if (logContext != null) {
+                MDC.setContextMap(logContext);
+            }
+            run(exchange, emitter);
+        });
         return emitter;
     }
 

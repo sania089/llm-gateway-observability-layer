@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.gateway.metrics.TestMetrics;
 import com.gateway.auth.ApiKeyLimits;
 import com.gateway.auth.ApiKeyPrincipal;
 import com.gateway.cache.CacheDirectives;
@@ -116,10 +117,10 @@ class ProxyFallbackTest {
     private ProxyService service(Duration requestBudget) {
         var routingProperties = new RoutingProperties(requestBudget,
                 List.of(new RoutingProperties.Model("main-1", null, List.of("backup-1"))));
-        var recorder = new RequestRecorder(logWriter, mock(ProviderQuotaTracker.class));
+        var recorder = new RequestRecorder(logWriter, mock(ProviderQuotaTracker.class), TestMetrics.on(meters));
         var routing = new RoutingService(List.of(primary, backup), routingProperties,
                 new ProvidersProperties(Map.of()), mock(RouteOverrideRepository.class));
-        return new ProxyService(routing, new FallbackChain(rateLimits, recorder, routingProperties, meters),
+        return new ProxyService(routing, new FallbackChain(rateLimits, recorder, routingProperties, TestMetrics.on(meters)),
                 meters, new ProxyProperties(Duration.ofMinutes(1), 1_000, 100), recorder, cache, rateLimits,
                 new PromptService(mock(PromptRepository.class)));
     }

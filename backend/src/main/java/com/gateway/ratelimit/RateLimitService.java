@@ -3,6 +3,7 @@ package com.gateway.ratelimit;
 import com.gateway.auth.ApiKeyPrincipal;
 import com.gateway.common.error.GatewayException;
 import com.gateway.cost.TokenEstimator;
+import com.gateway.metrics.GatewayMetrics;
 import com.gateway.provider.ChatRequest;
 import com.gateway.provider.ChatResponse;
 import com.gateway.usage.CostReportRepository;
@@ -11,6 +12,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,24 +40,26 @@ public class RateLimitService {
     private final CostReportRepository costReports;
     private final RateLimitProperties properties;
     private final MeterRegistry meterRegistry;
+    private final GatewayMetrics metrics;
     private final Clock clock;
 
     @Autowired
     RateLimitService(TokenBuckets buckets, QuotaPlanner planner, QuotaCounterStore counters,
                      CostReportRepository costReports, RateLimitProperties properties,
-                     MeterRegistry meterRegistry) {
-        this(buckets, planner, counters, costReports, properties, meterRegistry, Clock.systemUTC());
+                     MeterRegistry meterRegistry, GatewayMetrics metrics) {
+        this(buckets, planner, counters, costReports, properties, meterRegistry, metrics, Clock.systemUTC());
     }
 
     RateLimitService(TokenBuckets buckets, QuotaPlanner planner, QuotaCounterStore counters,
                      CostReportRepository costReports, RateLimitProperties properties,
-                     MeterRegistry meterRegistry, Clock clock) {
+                     MeterRegistry meterRegistry, GatewayMetrics metrics, Clock clock) {
         this.buckets = buckets;
         this.planner = planner;
         this.counters = counters;
         this.costReports = costReports;
         this.properties = properties;
         this.meterRegistry = meterRegistry;
+        this.metrics = metrics;
         this.clock = clock;
     }
 
@@ -102,7 +106,7 @@ public class RateLimitService {
                                BiConsumer<String, String> headers) {
         // More than a full bucket can never succeed, so there is no time to suggest retrying after.
         if (tokens > limit) {
-            throw rejected("tokens_per_minute", "request_exceeds_token_limit",
+            throw rejected(caller, "tokens_per_minute", "request_exceeds_token_limit",
                     "The request may use " + tokens + " tokens, over this key's limit of " + limit
                             + " per minute; lower max_tokens or shorten the prompt", null);
         }
@@ -114,7 +118,7 @@ public class RateLimitService {
         var probe = buckets.tryConsume(caller.id(), kind, limit, amount);
         writeHeaders(kind, limit, probe, headers);
         if (!probe.isConsumed()) {
-            throw rejected(kind.label() + "_per_minute", "rate_limit_exceeded",
+            throw rejected(caller, kind.label() + "_per_minute", "rate_limit_exceeded",
                     "Rate limit exceeded: " + limit + " " + kind.label() + " per minute",
                     Duration.ofNanos(probe.getNanosToWaitForRefill()));
         }
@@ -140,7 +144,7 @@ public class RateLimitService {
         }
         held.returnTokens(held.heldTokens);
         var type = full.get().type();
-        throw rejected(type.label(), type.errorCode(), type.message(),
+        throw rejected(held.caller, type.label(), type.errorCode(), type.message(),
                 Duration.between(clock.instant(), full.get().resetsAt()));
     }
 
@@ -156,8 +160,9 @@ public class RateLimitService {
         }
     }
 
-    private GatewayException rejected(String limit, String code, String message, Duration retryAfter) {
-        meterRegistry.counter("gateway.ratelimit.rejections", "limit", limit).increment();
+    private GatewayException rejected(ApiKeyPrincipal caller, String limit, String code, String message,
+                                      Duration retryAfter) {
+        metrics.rateLimitRejection(caller.id(), limit);
         return new GatewayException(HttpStatus.TOO_MANY_REQUESTS, "rate_limit_error", code, message,
                 false, retryAfter);
     }

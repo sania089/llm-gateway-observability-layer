@@ -2,6 +2,7 @@ package com.gateway.usage;
 
 import com.gateway.cost.ModelPricingRepository;
 import com.gateway.cost.PriceBook;
+import com.gateway.metrics.GatewayMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
@@ -28,15 +29,17 @@ public class RequestLogWriter {
     private final RequestLogRepository repository;
     private final ModelPricingRepository pricingRepository;
     private final int batchSize;
+    private final GatewayMetrics metrics;
     private final Counter droppedCounter;
     private final Counter failedCounter;
     private final Counter unpricedCounter;
 
     RequestLogWriter(RequestLogRepository repository, ModelPricingRepository pricingRepository,
-                     UsageProperties properties, MeterRegistry meterRegistry) {
+                     UsageProperties properties, MeterRegistry meterRegistry, GatewayMetrics metrics) {
         this.queue = new ArrayBlockingQueue<>(properties.queueCapacity());
         this.repository = repository;
         this.pricingRepository = pricingRepository;
+        this.metrics = metrics;
         this.batchSize = properties.batchSize();
         this.droppedCounter = Counter.builder("gateway.usage.logs.dropped").register(meterRegistry);
         this.failedCounter = Counter.builder("gateway.usage.logs.failed").register(meterRegistry);
@@ -77,9 +80,12 @@ public class RequestLogWriter {
     /** A cache hit costs nothing; the price of its tokens is what the cache saved. */
     private PricedRequestLog price(RequestLog entry, PriceBook priceBook) {
         Long listPrice = listPriceMicros(entry, priceBook);
-        return entry.cacheHit()
+        var priced = entry.cacheHit()
                 ? new PricedRequestLog(entry, 0L, listPrice)
                 : new PricedRequestLog(entry, listPrice, 0L);
+        metrics.cost(entry.apiKeyId(), entry.model(), entry.provider(),
+                priced.notionalCostMicros(), priced.savedCostMicros());
+        return priced;
     }
 
     /** Null when the model has no price. */

@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.gateway.metrics.GatewayMetrics;
+import com.gateway.metrics.TestMetrics;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gateway.auth.ApiKeyLimits;
 import com.gateway.auth.ApiKeyPrincipal;
@@ -64,7 +66,8 @@ class ProxyServiceTest {
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final RequestLogWriter logWriter = mock(RequestLogWriter.class);
     private final ProviderQuotaTracker quotaTracker = mock(ProviderQuotaTracker.class);
-    private final RequestRecorder recorder = new RequestRecorder(logWriter, quotaTracker);
+    private final GatewayMetrics metrics = TestMetrics.on(meterRegistry);
+    private final RequestRecorder recorder = new RequestRecorder(logWriter, quotaTracker, metrics);
     private final ProviderClient fakeProvider = new ProviderClient() {
         @Override public String name() { return "fake"; }
         @Override public boolean supports(String model) { return model.startsWith("gpt-"); }
@@ -89,7 +92,7 @@ class ProxyServiceTest {
     private ProxyService serviceFor(ProviderClient provider) {
         var routing = new RoutingService(List.of(provider), ROUTING, new ProvidersProperties(Map.of()),
                 mock(RouteOverrideRepository.class));
-        return new ProxyService(routing, new FallbackChain(rateLimits, recorder, ROUTING, meterRegistry),
+        return new ProxyService(routing, new FallbackChain(rateLimits, recorder, ROUTING, metrics),
                 meterRegistry, PROPERTIES, recorder, cache, rateLimits,
                 new PromptService(mock(PromptRepository.class)));
     }
@@ -116,6 +119,8 @@ class ProxyServiceTest {
         assertThat(chat(service, requestFor("gpt-4o"))).isSameAs(RESPONSE);
         assertThat(meterRegistry.get("gateway.provider.requests")
                 .tag("provider", "fake").tag("outcome", "success").timer().count()).isEqualTo(1);
+        assertThat(meterRegistry.get("gateway.requests")
+                .tag("model", "gpt-4o").tag("status", "200").counter().count()).isEqualTo(1);
     }
 
     @Test

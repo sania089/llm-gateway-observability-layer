@@ -134,7 +134,7 @@ headers (`-requests` and `-tokens`). A key with a cost budget gets `403 model_no
 price. If Redis is down the gateway answers `503 rate_limiter_unavailable`; set
 `GATEWAY_RATE_LIMIT_ON_REDIS_ERROR=allow` to serve without limits instead.
 
-Metrics: `gateway_ratelimit_rejections_total{limit}` and `gateway_ratelimit_errors_total`.
+Metrics: `gateway_ratelimit_rejections_total{key,limit}` and `gateway_ratelimit_errors_total`.
 Background: [ADR 3](docs/adr/0003-rate-limits-and-budgets.md).
 
 ## Fallback and circuit breakers
@@ -166,7 +166,7 @@ sends nothing for 30s (`GATEWAY_CIRCUIT_OPEN_DURATION`), then lets 2 probe calls
 at once with `503 provider_circuit_open` and fall back.
 
 `request_logs.model` and `provider` are what served the request; `requested_model` is what the client asked for.
-Metrics: `gateway_routing_fallbacks_total{provider,reason}` and `resilience4j_circuitbreaker_state{name,state}`.
+Metrics: `gateway_routing_fallbacks_total{model,provider,key,reason}` and `resilience4j_circuitbreaker_state{name,state}`.
 Background: [ADR 4](docs/adr/0004-fallback-and-circuit-breakers.md).
 
 ## Prompt versions
@@ -208,6 +208,36 @@ Also: `GET $P`, `GET $P/{name}`, `GET $P/{name}/versions` and `GET $P/{name}/ver
 versions, `GET $P/{name}/stats?from=2026-12-01T00:00:00Z&to=2026-12-08T00:00:00Z` (default: the last 7 days)
 returns requests, error rate, cache hits, and average latency, notional cost and tokens for each version.
 Background: [ADR 5](docs/adr/0005-prompt-versioning.md).
+
+## Observability
+
+`docker compose up` provisions Grafana (http://localhost:3000, folder **LLM Gateway**) with two dashboards, **Gateway
+overview** and **Providers and reliability**; the JSON is in `deploy/grafana/dashboards`. Prometheus scrapes the
+gateway on host port 8080, so panels fill once it is running and has served requests.
+
+| Metric | Tags |
+|---|---|
+| `gateway_requests_total` | `model`, `provider`, `key`, `status`, `cache` |
+| `gateway_request_latency_seconds` (histogram) | `model`, `provider`, `cache`, `outcome` |
+| `gateway_tokens_total` | `model`, `provider`, `key`, `type` (`prompt`, `completion`) |
+| `gateway_cost_micros_total` (notional) | `model`, `provider`, `key`, `kind` (`spent`, `saved`) |
+| `gateway_routing_fallbacks_total` | `model`, `provider`, `key`, `reason` |
+| `gateway_ratelimit_rejections_total` | `key`, `limit` |
+| `resilience4j_circuitbreaker_state` | `name` (provider), `state` |
+
+`key` is the API key's id. `model` is `other` until a provider has answered for it (configured models are always
+named), and both tags are capped (`gateway.metrics`).
+
+Alert rules are in `deploy/alerts.yml`: gateway down, more than 5% 5xx, p95 latency over 10s, and an open circuit.
+They show at http://localhost:9090/alerts; no notifications are sent. Test them with:
+
+```bash
+docker run --rm -v "$PWD/deploy:/deploy:ro" -w /deploy --entrypoint promtool prom/prometheus:v2.55.1 test rules alerts.test.yml
+```
+
+Logs are one JSON object per line. Every response carries `x-request-id` (yours, if you send one of up to 64
+letters, digits, `.`, `_` or `-`), and every log line written for that request has it as `request_id`.
+Background: [ADR 6](docs/adr/0006-metrics-and-logging.md).
 
 ## Tests
 

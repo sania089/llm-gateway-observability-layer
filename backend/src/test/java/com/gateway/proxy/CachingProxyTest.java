@@ -10,6 +10,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.gateway.metrics.TestMetrics;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gateway.auth.ApiKeyLimits;
 import com.gateway.auth.ApiKeyPrincipal;
@@ -109,11 +110,11 @@ class CachingProxyTest {
         var cache = new ResponseCache(redis, new ObjectMapper(),
                 new CacheProperties(true, Duration.ofMinutes(5), 10_000), meters);
         when(rateLimits.reserve(any(), any(), any(), any())).thenReturn(Reservation.NONE);
-        var recorder = new RequestRecorder(logWriter, quotaTracker);
+        var recorder = new RequestRecorder(logWriter, quotaTracker, TestMetrics.on(meters));
         var routingProperties = new RoutingProperties(Duration.ofMinutes(1), List.of());
         var routing = new RoutingService(List.of(provider), routingProperties, new ProvidersProperties(Map.of()),
                 mock(RouteOverrideRepository.class));
-        service = new ProxyService(routing, new FallbackChain(rateLimits, recorder, routingProperties, meters),
+        service = new ProxyService(routing, new FallbackChain(rateLimits, recorder, routingProperties, TestMetrics.on(meters)),
                 meters, new ProxyProperties(Duration.ofMinutes(1), 1_000, 100), recorder, cache, rateLimits,
                 new PromptService(mock(PromptRepository.class)));
     }
