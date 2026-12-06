@@ -1,0 +1,56 @@
+import { useIsFetching } from '@tanstack/react-query'
+import { NavLink, Outlet } from 'react-router-dom'
+import { useUi } from '../lib/context'
+import { RANGES, type RangeId } from '../lib/range'
+import { IconLogo, IconLogout, IconModels, IconMoon, IconOverview, IconRequests, IconSun } from './Icons'
+
+export function Layout({ onLogout }: { onLogout: () => void }) {
+  const { range, setRange, theme, toggleTheme } = useUi()
+  const fetching = useIsFetching() > 0
+  return (
+    <div className="shell">
+      <nav className="sidebar" aria-label="Main">
+        <div className="brand">
+          <IconLogo />
+          <div>
+            <div className="brand-name">Gateway</div>
+            <div className="brand-sub">Observability</div>
+          </div>
+        </div>
+        <NavLink to="/" end>
+          <IconOverview /> Overview
+        </NavLink>
+        <NavLink to="/requests">
+          <IconRequests /> Requests
+        </NavLink>
+        <NavLink to="/models">
+          <IconModels /> Models &amp; providers
+        </NavLink>
+        <div className="sidebar-foot">
+          <span className={`live ${fetching ? 'busy' : ''}`} /> {fetching ? 'Updating…' : 'Live · refreshes every 30s'}
+        </div>
+      </nav>
+      <div className="main">
+        <header className="topbar">
+          <div className="seg" role="tablist" aria-label="Time range">
+            {RANGES.map((r) => (
+              <button key={r.id} role="tab" aria-selected={r.id === range} className={r.id === range ? 'on' : ''} onClick={() => setRange(r.id as RangeId)}>
+                {r.id}
+              </button>
+            ))}
+          </div>
+          <span className="spacer" />
+          <button className="icon-btn" onClick={toggleTheme} aria-label="Toggle theme" title="Toggle theme">
+            {theme === 'dark' ? <IconSun /> : <IconMoon />}
+          </button>
+          <button className="icon-btn" onClick={onLogout} aria-label="Sign out" title="Sign out">
+            <IconLogout />
+          </button>
+        </header>
+        <main className="content">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  )
+}

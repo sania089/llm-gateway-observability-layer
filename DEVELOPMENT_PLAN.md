@@ -222,12 +222,12 @@ Real spend is always $0 on free tiers. Cost is tracked as a **notional cost** (w
 **Done when:** every dashboard number is available through a documented, fast API.
 
 ### Day 12: Frontend dashboard
-- [ ] Vite + React + TS scaffold, API client layer, TanStack Query
-- [ ] Overview page: KPI cards (requests, spend, p95, cache hit rate, error rate) + time-series charts
-- [ ] Requests page: filterable, paginated table with a detail drawer
-- [ ] Models and providers page: cost, latency, fallback frequency, circuit status
-- [ ] Loading, empty, and error states on every view
-- [ ] Responsive layout, dark/light theme
+- [x] Vite + React + TS scaffold, API client layer, TanStack Query
+- [x] Overview page: KPI cards (requests, spend, p95, cache hit rate, error rate) + time-series charts
+- [x] Requests page: filterable, paginated table with a detail drawer
+- [x] Models and providers page: cost, latency, fallback frequency, circuit status
+- [x] Loading, empty, and error states on every view
+- [x] Responsive layout, dark/light theme
 
 **Done when:** the overview and requests pages show real data from the running gateway.
 

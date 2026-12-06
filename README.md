@@ -257,6 +257,21 @@ curl "http://localhost:8080/admin/v1/dashboard/summary?from=2026-12-01T00:00:00Z
 The OpenAPI spec is at http://localhost:8080/v3/api-docs and a browsable UI at http://localhost:8080/swagger-ui.html
 (use "Authorize" with the admin key). Set `GATEWAY_SWAGGER_UI_ENABLED=false` to turn the UI off.
 
+## Frontend dashboard
+
+A React + Vite + TypeScript app in `frontend/` (TanStack Query, Recharts) reads the dashboard API: Overview (KPI cards
+with trend vs the previous range, request/cost/latency/token charts, cache savings), Requests (filters, paging, detail
+drawer) and Models & providers (circuit state, free-tier quota left, per-model cost and latency). It has a light/dark
+theme and refreshes every 30 seconds.
+
+```bash
+cd frontend && npm install && npm run dev     # http://localhost:5173
+```
+
+Run the gateway first (`GATEWAY_ADMIN_KEY` set); the dev server proxies `/admin` to `http://localhost:8080`
+(override with `GATEWAY_URL`). Sign in with the admin key; it is kept in the tab's session storage only.
+`npm test` runs the unit tests and `npm run build` type-checks and bundles.
+
 ## Tests
 
 ```bash
