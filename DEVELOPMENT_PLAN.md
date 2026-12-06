@@ -232,12 +232,12 @@ Real spend is always $0 on free tiers. Cost is tracked as a **notional cost** (w
 **Done when:** the overview and requests pages show real data from the running gateway.
 
 ### Day 13: Frontend management pages + stretch features
-- [ ] API keys page: create, revoke, set limits and budgets, usage per key
-- [ ] Prompts page: list, view versions, diff, promote/rollback, per-version stats
-- [ ] Settings: routing/fallback chains and pricing table editor
-- [ ] **Semantic cache:** embed prompts using a free embedding source (Gemini embeddings free tier via the OpenAI-compatible `/embeddings` endpoint, or a local ONNX model that uses no quota), store vectors in Redis or pgvector, hit when similarity ≥ threshold (configurable, off by default)
-- [ ] **Request/response redaction:** option to mask PII or disable payload storage per key
-- [ ] OpenTelemetry tracing export (if time allows)
+- [x] API keys page: create, revoke, set limits and budgets, usage per key
+- [x] Prompts page: list, view versions, diff, promote/rollback, per-version stats
+- [x] Settings: routing/fallback chains and pricing table editor
+- [x] **Semantic cache:** embed prompts using a free embedding source (Gemini embeddings free tier via the OpenAI-compatible `/embeddings` endpoint, or a local ONNX model that uses no quota), store vectors in Redis or pgvector, hit when similarity ≥ threshold (configurable, off by default)
+- [x] **Request/response redaction:** option to mask PII or disable payload storage per key
+- [x] OpenTelemetry tracing export (if time allows)
 
 **Done when:** everything is manageable from the UI without touching the DB or curl.
 

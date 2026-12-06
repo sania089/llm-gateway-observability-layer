@@ -21,6 +21,7 @@ import com.gateway.ratelimit.Reservation;
 import com.gateway.cache.CacheDirectives;
 import com.gateway.cache.CacheProperties;
 import com.gateway.cache.ResponseCache;
+import com.gateway.cache.SemanticCache;
 import com.gateway.common.error.GatewayException;
 import com.gateway.prompt.PromptRepository;
 import com.gateway.prompt.PromptService;
@@ -79,7 +80,8 @@ class ProxyServiceTest {
     };
     /** Caching is off here; CachingProxyTest covers it against a real Redis. */
     private final ResponseCache cache = new ResponseCache(mock(StringRedisTemplate.class), new ObjectMapper(),
-            new CacheProperties(false, java.time.Duration.ofMinutes(1), 1_000), new SimpleMeterRegistry());
+            new CacheProperties(false, java.time.Duration.ofMinutes(1), 1_000), new SimpleMeterRegistry(),
+            mock(SemanticCache.class));
     private final RateLimitService rateLimits = mock(RateLimitService.class);
     private final Reservation reservation = mock(Reservation.class);
     private final ProxyService service = serviceFor(fakeProvider);

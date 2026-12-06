@@ -38,7 +38,7 @@ class ApiKeyRepositoryTest {
     private UUID insert(String hash, Integer cacheTtlSeconds, ApiKeyLimits limits) {
         var id = UUID.randomUUID();
         repository.insert(new ApiKeyRepository.NewApiKey(
-                id, hash, "gw-abcde", "billing", cacheTtlSeconds, limits, Instant.now()));
+                id, hash, "gw-abcde", "billing", cacheTtlSeconds, true, limits, Instant.now()));
         return id;
     }
 
@@ -90,5 +90,41 @@ class ApiKeyRepositoryTest {
 
         assertThat(repository.findActiveByHash("hash-revoked")).isEmpty();
         assertThat(repository.findActiveByHash("hash-unknown")).isEmpty();
+    }
+
+    @Test
+    void listsKeysNewestFirstWithoutExposingTheHash() {
+        var older = insert("hash-older", null, ApiKeyLimits.NONE);
+        var newer = insert("hash-newer", 30, ALL_LIMITS);
+        jdbcTemplate.update("UPDATE api_keys SET created_at = now() - interval '1 day' WHERE id = ?", older);
+
+        var keys = repository.list(10, 0);
+
+        assertThat(keys).extracting(ApiKeyInfo::id).containsExactly(newer, older);
+        assertThat(keys.getFirst().limits()).isEqualTo(ALL_LIMITS);
+        assertThat(keys.getFirst().status()).isEqualTo("active");
+        assertThat(repository.list(1, 1)).extracting(ApiKeyInfo::id).containsExactly(older);
+    }
+
+    @Test
+    void revokedKeysStopAuthenticating() {
+        var id = insert("hash-to-revoke", null, ApiKeyLimits.NONE);
+
+        assertThat(repository.revoke(id)).isTrue();
+        assertThat(repository.revoke(id)).isTrue();
+
+        assertThat(repository.findActiveByHash("hash-to-revoke")).isEmpty();
+        assertThat(repository.revoke(UUID.randomUUID())).isFalse();
+    }
+
+    @Test
+    void updatesCacheTtlAndPayloadStorage() {
+        var id = insert("hash-settings", null, ApiKeyLimits.NONE);
+
+        assertThat(repository.updateSettings(id, 0, false)).isTrue();
+
+        assertThat(repository.findActiveByHash("hash-settings"))
+                .contains(new ApiKeyPrincipal(id, "billing", 0, false, ApiKeyLimits.NONE));
+        assertThat(repository.updateSettings(UUID.randomUUID(), 0, false)).isFalse();
     }
 }

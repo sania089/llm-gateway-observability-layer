@@ -25,22 +25,22 @@ class ApiKeyServiceTest {
 
     @Test
     void createsGatewayPrefixedKeyAndStoresOnlyItsHash() {
-        var issued = service.create("billing-service", 120, ApiKeyLimits.NONE);
+        var issued = service.create("billing-service", 120, true, ApiKeyLimits.NONE);
 
         var stored = ArgumentCaptor.forClass(ApiKeyRepository.NewApiKey.class);
         verify(repository).insert(stored.capture());
         assertThat(issued.key()).startsWith("gw-");
         assertThat(stored.getValue()).isEqualTo(new ApiKeyRepository.NewApiKey(issued.id(),
                 ApiKeyService.sha256Hex(issued.key()), issued.keyPrefix(), "billing-service", 120,
-                ApiKeyLimits.NONE, issued.createdAt()));
+                true, ApiKeyLimits.NONE, issued.createdAt()));
         assertThat(stored.getValue().keyHash()).isNotEqualTo(issued.key());
         assertThat(issued.key()).startsWith(issued.keyPrefix());
     }
 
     @Test
     void generatesDifferentKeysEachTime() {
-        assertThat(service.create("a", null, ApiKeyLimits.NONE).key())
-                .isNotEqualTo(service.create("a", null, ApiKeyLimits.NONE).key());
+        assertThat(service.create("a", null, true, ApiKeyLimits.NONE).key())
+                .isNotEqualTo(service.create("a", null, true, ApiKeyLimits.NONE).key());
     }
 
     @Test

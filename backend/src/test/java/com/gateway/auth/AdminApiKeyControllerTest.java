@@ -45,7 +45,7 @@ class AdminApiKeyControllerTest {
 
     private static IssuedApiKey issued(Integer cacheTtlSeconds, ApiKeyLimits limits) {
         return new IssuedApiKey(UUID.randomUUID(), "billing", "gw-abcde", "gw-abcdefghijk", cacheTtlSeconds,
-                limits, Instant.now());
+                true, limits, Instant.now());
     }
 
     private ResultActions putLimits(UUID id, String body) throws Exception {
@@ -56,7 +56,7 @@ class AdminApiKeyControllerTest {
 
     @Test
     void createsKeyAndReturnsRawKeyOnce() throws Exception {
-        when(apiKeyService.create("billing", null, ApiKeyLimits.NONE))
+        when(apiKeyService.create("billing", null, true, ApiKeyLimits.NONE))
                 .thenReturn(issued(null, ApiKeyLimits.NONE));
 
         createKey("Bearer admin-secret", "{\"owner\":\"billing\"}")
@@ -79,7 +79,7 @@ class AdminApiKeyControllerTest {
 
     @Test
     void createsAKeyWithItsOwnCacheTtl() throws Exception {
-        when(apiKeyService.create("billing", 0, ApiKeyLimits.NONE)).thenReturn(issued(0, ApiKeyLimits.NONE));
+        when(apiKeyService.create("billing", 0, true, ApiKeyLimits.NONE)).thenReturn(issued(0, ApiKeyLimits.NONE));
 
         createKey("Bearer admin-secret", "{\"owner\":\"billing\",\"cache_ttl_seconds\":0}")
                 .andExpect(status().isCreated())
@@ -97,7 +97,7 @@ class AdminApiKeyControllerTest {
     @Test
     void createsAKeyWithLimits() throws Exception {
         var limits = new ApiKeyLimits(10, null, null, 5_000_000L, null, null, 25);
-        when(apiKeyService.create("billing", null, limits)).thenReturn(issued(null, limits));
+        when(apiKeyService.create("billing", null, true, limits)).thenReturn(issued(null, limits));
 
         createKey("Bearer admin-secret", """
                 {"owner":"billing","limits":{"requests_per_minute":10,"monthly_budget_micros":5000000,
@@ -170,5 +170,57 @@ class AdminApiKeyControllerTest {
     @Test
     void rejectsBlankOwner() throws Exception {
         createKey("Bearer admin-secret", "{\"owner\":\" \"}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listsKeys() throws Exception {
+        var info = new ApiKeyInfo(UUID.randomUUID(), "billing", "gw-abcde", "active", null, true,
+                ApiKeyLimits.NONE, Instant.now());
+        when(apiKeyService.list(100, 0)).thenReturn(java.util.List.of(info));
+
+        mockMvc.perform(get("/admin/v1/api-keys").header("Authorization", "Bearer admin-secret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].key_prefix").value("gw-abcde"))
+                .andExpect(jsonPath("$[0].store_payloads").value(true))
+                .andExpect(jsonPath("$[0].key").doesNotExist());
+    }
+
+    @Test
+    void revokesAKeyAndReportsAnUnknownOne() throws Exception {
+        var id = UUID.randomUUID();
+        var unknown = UUID.randomUUID();
+        when(apiKeyService.revoke(id)).thenReturn(true);
+
+        mockMvc.perform(post("/admin/v1/api-keys/{id}/revoke", id).header("Authorization", "Bearer admin-secret"))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/admin/v1/api-keys/{id}/revoke", unknown)
+                        .header("Authorization", "Bearer admin-secret"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updatesAKeysSettings() throws Exception {
+        var id = UUID.randomUUID();
+        when(apiKeyService.updateSettings(id, 0, false)).thenReturn(true);
+
+        mockMvc.perform(put("/admin/v1/api-keys/{id}/settings", id)
+                        .header("Authorization", "Bearer admin-secret").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cache_ttl_seconds\":0,\"store_payloads\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.store_payloads").value(false));
+    }
+
+    @Test
+    void rejectsSettingsWithoutThePayloadFlag() throws Exception {
+        mockMvc.perform(put("/admin/v1/api-keys/{id}/settings", UUID.randomUUID())
+                        .header("Authorization", "Bearer admin-secret").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cache_ttl_seconds\":5}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void keyAdminEndpointsRequireTheAdminKey() throws Exception {
+        mockMvc.perform(get("/admin/v1/api-keys")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(apiKeyService);
     }
 }

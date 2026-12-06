@@ -5,8 +5,10 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import { ApiError } from './api/client'
 import { UiProvider } from './lib/context'
+import { ToastProvider } from './lib/toast'
 import '@fontsource-variable/inter'
 import './styles.css'
+import './management.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -22,9 +24,11 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <UiProvider>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <ToastProvider>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </ToastProvider>
       </UiProvider>
     </QueryClientProvider>
   </StrictMode>,

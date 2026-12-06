@@ -41,4 +41,13 @@ class RouteOverrideRepositoryTest {
         assertThat(repository.delete("gemini-a")).isFalse();
         assertThat(repository.findFallbacks("gemini-a")).isEmpty();
     }
+
+    @Test
+    void findsEveryOverrideByModel() {
+        repository.save("gemini-x", List.of("openai/gpt-oss-120b"));
+        repository.save("gemini-y", List.of());
+
+        assertThat(repository.findAll()).containsEntry("gemini-x", List.of("openai/gpt-oss-120b"))
+                .containsEntry("gemini-y", List.of());
+    }
 }

@@ -2,6 +2,7 @@ package com.gateway.cache;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gateway.auth.ApiKeyLimits;
@@ -75,7 +76,7 @@ class ResponseCacheTest {
 
     private ResponseCache cache(StringRedisTemplate template, boolean enabled) {
         return new ResponseCache(template, new ObjectMapper(),
-                new CacheProperties(enabled, Duration.ofHours(1), 500), meters);
+                new CacheProperties(enabled, Duration.ofHours(1), 500), meters, mock(SemanticCache.class));
     }
 
     private ResponseCache cache() {
@@ -134,6 +135,17 @@ class ResponseCacheTest {
         assertThat(optedOut).isEqualTo(CacheLookup.disabled());
         assertThat(disabled).isEqualTo(CacheLookup.disabled());
         assertThat(count("bypass")).isEqualTo(2);
+    }
+
+    @Test
+    void doesNotCacheForAKeyThatKeepsNoPayloads() {
+        var noPayloads = new ApiKeyPrincipal(UUID.randomUUID(), "tester", null, false, ApiKeyLimits.NONE);
+
+        var lookup = cache().lookup(noPayloads, REQUEST, DEFAULT);
+        cache().store(lookup, answer("Hi", "stop"));
+
+        assertThat(lookup).isEqualTo(CacheLookup.disabled());
+        assertThat(redis.keys("gw:v1:*")).isEmpty();
     }
 
     @Test

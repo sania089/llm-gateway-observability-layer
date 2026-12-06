@@ -36,12 +36,12 @@ export const useTimeSeries = (range: RangeId) =>
     ...live,
   })
 
-export const useBreakdown = (dimension: string, range: RangeId) =>
+export const useBreakdown = (dimension: string, range: RangeId, limit = 50) =>
   useQuery({
-    queryKey: ['breakdown', dimension, range],
+    queryKey: ['breakdown', dimension, range, limit],
     queryFn: ({ signal }) => {
       const { from, to } = resolveRange(range)
-      return getJson<Breakdown>(`${BASE}/breakdown`, { dimension, from, to, limit: 50 }, signal)
+      return getJson<Breakdown>(`${BASE}/breakdown`, { dimension, from, to, limit }, signal)
     },
     ...live,
   })

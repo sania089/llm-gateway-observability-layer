@@ -108,3 +108,96 @@ export interface RequestFilters {
   fallback_used?: string
   prompt?: string
 }
+
+/** JSON shapes of the management API (/admin/v1/api-keys, prompts, routes, pricing). */
+
+export interface KeyLimits {
+  requests_per_minute: number | null
+  tokens_per_minute: number | null
+  daily_budget_micros: number | null
+  monthly_budget_micros: number | null
+  daily_token_budget: number | null
+  monthly_token_budget: number | null
+  provider_share_percent: number | null
+}
+
+export interface ApiKey {
+  id: string
+  owner: string
+  key_prefix: string
+  status: 'active' | 'revoked'
+  cache_ttl_seconds: number | null
+  store_payloads: boolean
+  limits: KeyLimits
+  created_at: string
+}
+
+/** The one response that carries the raw key. */
+export type IssuedKey = Omit<ApiKey, 'status'> & { key: string }
+
+export interface KeySettings {
+  cache_ttl_seconds: number | null
+  store_payloads: boolean
+}
+
+export interface PromptSummary {
+  name: string
+  latest_version: number
+  created_at: string
+}
+
+export interface PromptMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+export interface PromptVersion {
+  version: number
+  messages: PromptMessage[]
+  variables: string[]
+  created_by: string
+  created_at: string
+}
+
+export interface PromptAlias {
+  alias: string
+  version: number
+  previous_version: number | null
+  updated_at: string
+}
+
+export interface PromptDetails {
+  prompt: PromptSummary
+  aliases: PromptAlias[]
+}
+
+export interface PromptVersionStats {
+  version: number
+  requests: number
+  errors: number
+  error_rate: number
+  cache_hits: number
+  avg_latency_ms: number | null
+  avg_cost_micros: number | null
+  avg_total_tokens: number | null
+}
+
+export interface PromptStats {
+  name: string
+  versions: PromptVersionStats[]
+}
+
+export interface PriceEntry {
+  provider: string
+  model: string
+  input_micros_per_million: number
+  output_micros_per_million: number
+  effective_from: string
+  free_tier: boolean
+}
+
+export interface Route {
+  model: string
+  fallbacks: string[]
+  overridden: boolean
+}

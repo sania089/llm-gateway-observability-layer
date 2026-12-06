@@ -4,7 +4,9 @@ import java.sql.Array;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -16,6 +18,7 @@ public class RouteOverrideRepository {
     private static final String UPSERT = """
             INSERT INTO model_routes (model, fallbacks, updated_at) VALUES (?, ?, now())
             ON CONFLICT (model) DO UPDATE SET fallbacks = excluded.fallbacks, updated_at = excluded.updated_at""";
+    private static final String FIND_ALL = "SELECT model, fallbacks FROM model_routes";
     private static final String DELETE = "DELETE FROM model_routes WHERE model = ?";
 
     private final JdbcTemplate jdbcTemplate;
@@ -27,6 +30,15 @@ public class RouteOverrideRepository {
     Optional<List<String>> findFallbacks(String model) {
         return jdbcTemplate.query(FIND, (rs, rowNum) -> toList(rs.getArray("fallbacks")), model)
                 .stream().findFirst();
+    }
+
+    /** Every override by model; there is at most one per model, and admins create them one at a time. */
+    Map<String, List<String>> findAll() {
+        var all = new TreeMap<String, List<String>>();
+        jdbcTemplate.query(FIND_ALL, rs -> {
+            all.put(rs.getString("model"), toList(rs.getArray("fallbacks")));
+        });
+        return all;
     }
 
     void save(String model, List<String> fallbacks) {

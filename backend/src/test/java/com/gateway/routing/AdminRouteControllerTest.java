@@ -47,6 +47,17 @@ class AdminRouteControllerTest {
     }
 
     @Test
+    void listsEveryRoute() throws Exception {
+        when(routingService.routes(100, 0)).thenReturn(List.of(
+                new RoutingService.Route("gemini-3.5-flash-lite", List.of("openai/gpt-oss-120b"), true)));
+
+        mockMvc.perform(get("/admin/v1/routes").header("Authorization", ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].model").value("gemini-3.5-flash-lite"))
+                .andExpect(jsonPath("$[0].overridden").value(true));
+    }
+
+    @Test
     void showsAModelsFallbackChainAndWhereItComesFrom() throws Exception {
         when(routingService.route("openai/gpt-oss-120b")).thenReturn(
                 new RoutingService.Route("openai/gpt-oss-120b", List.of("gemini-3.5-flash-lite"), false));
