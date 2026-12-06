@@ -3,6 +3,8 @@ package com.gateway.routing;
 import com.gateway.auth.AdminAuthorizer;
 import com.gateway.common.error.GatewayException;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -26,6 +28,8 @@ class AdminRouteController {
 
     private static final int MAX_MODEL_LENGTH = 100;
     private static final int MAX_FALLBACKS = 5;
+    private static final int MAX_PAGE_SIZE = 200;
+    private static final String DEFAULT_PAGE_SIZE = "100";
 
     private final AdminAuthorizer adminAuthorizer;
     private final RoutingService routingService;
@@ -40,7 +44,16 @@ class AdminRouteController {
             @NotNull @Size(max = MAX_FALLBACKS) List<@NotBlank @Size(max = MAX_MODEL_LENGTH) String> fallbacks) {
     }
 
-    @GetMapping
+    @GetMapping(params = "!model")
+    List<RoutingService.Route> list(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int limit,
+            @RequestParam(defaultValue = "0") @Min(0) int offset) {
+        adminAuthorizer.requireAdmin(authorization);
+        return routingService.routes(limit, offset);
+    }
+
+    @GetMapping(params = "model")
     RoutingService.Route find(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
                               @RequestParam String model) {
         adminAuthorizer.requireAdmin(authorization);

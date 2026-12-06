@@ -7,6 +7,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -26,14 +27,28 @@ public class ApiKeyService {
     }
 
     /** {@code cacheTtlSeconds} may be null, meaning the gateway default. */
-    public IssuedApiKey create(String owner, Integer cacheTtlSeconds, ApiKeyLimits limits) {
+    public IssuedApiKey create(String owner, Integer cacheTtlSeconds, boolean storePayloads, ApiKeyLimits limits) {
         String rawKey = KEY_PREFIX + randomToken();
         var id = UUID.randomUUID();
         var createdAt = Instant.now();
         String displayPrefix = rawKey.substring(0, DISPLAY_PREFIX_LENGTH);
         repository.insert(new ApiKeyRepository.NewApiKey(
-                id, sha256Hex(rawKey), displayPrefix, owner, cacheTtlSeconds, limits, createdAt));
-        return new IssuedApiKey(id, owner, displayPrefix, rawKey, cacheTtlSeconds, limits, createdAt);
+                id, sha256Hex(rawKey), displayPrefix, owner, cacheTtlSeconds, storePayloads, limits, createdAt));
+        return new IssuedApiKey(id, owner, displayPrefix, rawKey, cacheTtlSeconds, storePayloads, limits, createdAt);
+    }
+
+    public List<ApiKeyInfo> list(int limit, int offset) {
+        return repository.list(limit, offset);
+    }
+
+    /** The key stops authenticating at once. False when there is no such key. */
+    public boolean revoke(UUID id) {
+        return repository.revoke(id);
+    }
+
+    /** False when there is no such key. */
+    public boolean updateSettings(UUID id, Integer cacheTtlSeconds, boolean storePayloads) {
+        return repository.updateSettings(id, cacheTtlSeconds, storePayloads);
     }
 
     public Optional<ApiKeyLimits> findLimits(UUID id) {

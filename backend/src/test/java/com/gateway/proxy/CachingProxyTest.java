@@ -20,6 +20,7 @@ import com.gateway.cache.CacheDirectives;
 import com.gateway.cache.CacheProperties;
 import com.gateway.cache.CacheStatus;
 import com.gateway.cache.ResponseCache;
+import com.gateway.cache.SemanticCache;
 import com.gateway.prompt.PromptRepository;
 import com.gateway.prompt.PromptService;
 import com.gateway.provider.ChatChunk;
@@ -108,7 +109,8 @@ class CachingProxyTest {
         }, true);
         var meters = new SimpleMeterRegistry();
         var cache = new ResponseCache(redis, new ObjectMapper(),
-                new CacheProperties(true, Duration.ofMinutes(5), 10_000), meters);
+                new CacheProperties(true, Duration.ofMinutes(5), 10_000), meters,
+                mock(SemanticCache.class));
         when(rateLimits.reserve(any(), any(), any(), any())).thenReturn(Reservation.NONE);
         var recorder = new RequestRecorder(logWriter, quotaTracker, TestMetrics.on(meters));
         var routingProperties = new RoutingProperties(Duration.ofMinutes(1), List.of());

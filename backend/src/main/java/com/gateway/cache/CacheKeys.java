@@ -6,6 +6,7 @@ import com.gateway.provider.ChatRequest;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -17,6 +18,7 @@ final class CacheKeys {
 
     /** Bump the version when the cached format or the hashed fields change; old entries then simply expire. */
     private static final String PREFIX = "gw:v1:cache:";
+    private static final String SEMANTIC_PREFIX = "gw:v1:sem:";
 
     private CacheKeys() {
     }
@@ -24,13 +26,24 @@ final class CacheKeys {
     private record Material(UUID apiKeyId, ChatRequest request) {
     }
 
+    /** Requests that may share an answer: same key, model and sampling parameters, whatever the wording. */
+    static String semanticScope(UUID apiKeyId, ChatRequest request, ObjectMapper objectMapper) {
+        var withoutMessages = new ChatRequest(request.model(), List.of(), request.temperature(),
+                request.topP(), request.maxTokens(), null, null, null, null);
+        return SEMANTIC_PREFIX + hash(apiKeyId, withoutMessages, objectMapper);
+    }
+
     static String of(UUID apiKeyId, ChatRequest request, ObjectMapper objectMapper) {
         // Listing every component means a new request field does not compile until it is placed here.
         var normalized = new ChatRequest(request.model(), request.messages(), request.temperature(),
                 request.topP(), request.maxTokens(), null, null, null, null);
+        return PREFIX + hash(apiKeyId, normalized, objectMapper);
+    }
+
+    private static String hash(UUID apiKeyId, ChatRequest normalized, ObjectMapper objectMapper) {
         try {
             byte[] json = objectMapper.writeValueAsBytes(new Material(apiKeyId, normalized));
-            return PREFIX + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json));
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("A chat request must be serializable", ex);
         } catch (NoSuchAlgorithmException ex) {

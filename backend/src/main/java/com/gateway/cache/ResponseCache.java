@@ -35,9 +35,11 @@ public class ResponseCache {
     private final ObjectMapper objectMapper;
     private final CacheProperties properties;
     private final MeterRegistry meterRegistry;
+    private final SemanticCache semanticCache;
 
     public ResponseCache(StringRedisTemplate redis, ObjectMapper objectMapper, CacheProperties properties,
-                         MeterRegistry meterRegistry) {
+                         MeterRegistry meterRegistry, SemanticCache semanticCache) {
+        this.semanticCache = semanticCache;
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.properties = properties;
@@ -47,13 +49,24 @@ public class ResponseCache {
     /** {@code request} must be the one that would be sent upstream, with gateway defaults already applied. */
     public CacheLookup lookup(ApiKeyPrincipal caller, ChatRequest request, CacheDirectives directives) {
         Duration ttl = caller.cacheTtl().orElse(properties.defaultTtl());
-        if (!properties.enabled() || !ttl.isPositive()) {
+        // A key that keeps no payloads must not leave its prompts or answers in Redis either.
+        if (!properties.enabled() || !ttl.isPositive() || !caller.storePayloads()) {
             count("bypass");
             return CacheLookup.disabled();
         }
-        var slot = new CacheLookup.Slot(CacheKeys.of(caller.id(), request, objectMapper), ttl);
-        Optional<ChatResponse> hit = directives.mayRead() ? read(slot.key()) : Optional.empty();
-        count(!directives.mayRead() ? "bypass" : hit.isPresent() ? "hit" : "miss");
+        String key = CacheKeys.of(caller.id(), request, objectMapper);
+        Optional<ChatResponse> hit = directives.mayRead() ? read(key) : Optional.empty();
+        var embedded = Optional.<SemanticCache.Embedded>empty();
+        String result = hit.isPresent() ? "hit" : null;
+        if (hit.isEmpty() && semanticCache.isActive()) {
+            embedded = semanticCache.embed(caller.id(), request);
+            if (directives.mayRead()) {
+                hit = embedded.flatMap(semanticCache::findSimilar).flatMap(this::read);
+                result = hit.isPresent() ? "semantic_hit" : null;
+            }
+        }
+        count(!directives.mayRead() ? "bypass" : result != null ? result : "miss");
+        var slot = new CacheLookup.Slot(key, ttl, embedded);
         return new CacheLookup(hit, directives.mayStore() ? Optional.of(slot) : Optional.empty());
     }
 
@@ -67,6 +80,7 @@ public class ResponseCache {
             String json = objectMapper.writeValueAsString(response);
             if (json.length() <= properties.maxEntryChars()) {
                 redis.opsForValue().set(slot.key(), json, slot.ttl());
+                slot.embedded().ifPresent(embedded -> semanticCache.remember(embedded, slot.key(), slot.ttl()));
             }
         } catch (DataAccessException | JsonProcessingException ex) {
             recordError("store", ex);

@@ -82,6 +82,19 @@ class RoutingServiceTest {
     }
 
     @Test
+    void listsConfiguredAndOverriddenRoutesByModelName() {
+        var service = serviceWith(new RoutingProperties.Model("gemini-a", null, List.of("openai/gpt-oss-120b")),
+                new RoutingProperties.Model("openai/gpt-oss-120b", null, List.of("gemini-a")));
+        when(overrides.findAll()).thenReturn(Map.of("gemini-a", List.of("gemini-b"), "gemini-z", List.of()));
+
+        assertThat(service.routes(10, 0)).containsExactly(
+                new RoutingService.Route("gemini-a", List.of("gemini-b"), true),
+                new RoutingService.Route("gemini-z", List.of(), true),
+                new RoutingService.Route("openai/gpt-oss-120b", List.of("gemini-a"), false));
+        assertThat(service.routes(1, 1)).extracting(RoutingService.Route::model).containsExactly("gemini-z");
+    }
+
+    @Test
     void anEmptyOverrideTurnsFallbackOff() {
         var service = serviceWith(new RoutingProperties.Model("gemini-a", null, List.of("openai/gpt-oss-120b")));
         when(overrides.findFallbacks("gemini-a")).thenReturn(Optional.of(List.of()));

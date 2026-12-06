@@ -2,7 +2,7 @@ import { useIsFetching } from '@tanstack/react-query'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useUi } from '../lib/context'
 import { RANGES, type RangeId } from '../lib/range'
-import { IconLogo, IconLogout, IconModels, IconMoon, IconOverview, IconRequests, IconSun } from './Icons'
+import { IconKey, IconLogo, IconLogout, IconModels, IconMoon, IconOverview, IconPrompt, IconRequests, IconSettings, IconSun } from './Icons'
 
 export function Layout({ onLogout }: { onLogout: () => void }) {
   const { range, setRange, theme, toggleTheme } = useUi()
@@ -25,6 +25,16 @@ export function Layout({ onLogout }: { onLogout: () => void }) {
         </NavLink>
         <NavLink to="/models">
           <IconModels /> Models &amp; providers
+        </NavLink>
+        <div className="nav-label">Manage</div>
+        <NavLink to="/keys">
+          <IconKey /> API keys
+        </NavLink>
+        <NavLink to="/prompts">
+          <IconPrompt /> Prompts
+        </NavLink>
+        <NavLink to="/settings">
+          <IconSettings /> Settings
         </NavLink>
         <div className="sidebar-foot">
           <span className={`live ${fetching ? 'busy' : ''}`} /> {fetching ? 'Updating…' : 'Live · refreshes every 30s'}

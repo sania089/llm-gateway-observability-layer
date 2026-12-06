@@ -69,6 +69,16 @@ public class RoutingService {
                 .orElseGet(() -> new Route(model, configuredFallbacks(model), false));
     }
 
+    /** The chain of every model that has a configured chain or an override, by model name. */
+    public List<Route> routes(int limit, int offset) {
+        var overridden = overrides.findAll();
+        return Stream.concat(properties.models().stream().map(RoutingProperties.Model::name), overridden.keySet().stream())
+                .distinct().sorted().skip(offset).limit(limit)
+                .map(model -> new Route(model, overridden.getOrDefault(model, configuredFallbacks(model)),
+                        overridden.containsKey(model)))
+                .toList();
+    }
+
     /** An empty chain is allowed: it turns fallback off for the model. */
     public Route override(String model, List<String> fallbacks) {
         requireProvider(model);

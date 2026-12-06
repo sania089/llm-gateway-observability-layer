@@ -103,6 +103,17 @@ gateway:
     enabled: ${GATEWAY_CACHE_ENABLED:true}
     default-ttl: ${GATEWAY_CACHE_TTL:1h}
     max-entry-chars: 100000
+  semantic-cache:
+    # Off by default: each uncached request then costs one embedding call on the provider's free quota. A request
+    # reuses an earlier answer of the same key, model and sampling settings when the cosine similarity of their
+    # embeddings is at least similarity-threshold. dimensions 0 = the model's default vector size.
+    enabled: ${GATEWAY_SEMANTIC_CACHE_ENABLED:false}
+    provider: ${GATEWAY_SEMANTIC_CACHE_PROVIDER:gemini}
+    model: ${GATEWAY_SEMANTIC_CACHE_MODEL:gemini-embedding-001}
+    similarity-threshold: ${GATEWAY_SEMANTIC_CACHE_THRESHOLD:0.95}
+    max-entries-per-key: 100
+    dimensions: ${GATEWAY_SEMANTIC_CACHE_DIMENSIONS:0}
+    timeout: 3s
   rate-limit:
     # Per-key limits and budgets are set through the admin API. A key without its own provider share may use
     # this much of each provider's daily free-tier quota (100 = no restriction).
@@ -146,3 +157,11 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+  tracing:
+    # Spans are exported over OTLP/HTTP only when sampling is above 0 (e.g. GATEWAY_TRACING_SAMPLING=1.0). Trace
+    # and span IDs then also appear on every JSON log line. Spans never carry prompts or completions.
+    sampling:
+      probability: ${GATEWAY_TRACING_SAMPLING:0.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}

@@ -17,6 +17,7 @@ import com.gateway.auth.ApiKeyPrincipal;
 import com.gateway.cache.CacheDirectives;
 import com.gateway.cache.CacheProperties;
 import com.gateway.cache.ResponseCache;
+import com.gateway.cache.SemanticCache;
 import com.gateway.prompt.PromptRepository;
 import com.gateway.prompt.PromptService;
 import com.gateway.provider.ChatChunk;
@@ -110,7 +111,8 @@ class ProviderFailoverTest {
         var routing = new RoutingService(providers, routingProperties, new ProvidersProperties(Map.of()),
                 mock(RouteOverrideRepository.class));
         var cache = new ResponseCache(mock(StringRedisTemplate.class), new ObjectMapper(),
-                new CacheProperties(false, Duration.ofMinutes(1), 1_000), meters);
+                new CacheProperties(false, Duration.ofMinutes(1), 1_000), meters,
+                mock(SemanticCache.class));
         service = new ProxyService(routing, new FallbackChain(rateLimits, recorder, routingProperties, TestMetrics.on(meters)),
                 meters, new ProxyProperties(Duration.ofMinutes(1), 1_000, 100), recorder, cache, rateLimits,
                 new PromptService(mock(PromptRepository.class)));
