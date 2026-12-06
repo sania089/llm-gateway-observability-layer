@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useRequests } from '../api/hooks'
 import type { RequestFilters, RequestRecord } from '../api/types'
 import { Drawer } from '../components/Drawer'
+import { PageHeader } from '../components/PageHeader'
 import { QueryBoundary } from '../components/States'
 import { useUi } from '../lib/context'
 import { fmtDateTime, fmtInt, fmtMs, fmtUsd } from '../lib/format'
@@ -56,7 +57,7 @@ export default function Requests() {
 
   return (
     <>
-      <h1>Requests</h1>
+      <PageHeader title="Requests" sub="Every call through the gateway. Prompt and completion text are never stored." />
       <div className="filters">
         <input placeholder="Model" value={filters.model ?? ''} onChange={(e) => update({ model: e.target.value })} aria-label="Model" />
         <input placeholder="Provider" value={filters.provider ?? ''} onChange={(e) => update({ provider: e.target.value })} aria-label="Provider" />

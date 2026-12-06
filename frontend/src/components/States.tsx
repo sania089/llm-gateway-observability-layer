@@ -1,19 +1,28 @@
 import type { ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 
-export const Loading = ({ label = 'Loading…' }: { label?: string }) => (
-  <div className="state" role="status">
-    <span className="spinner" aria-hidden /> {label}
+export const Loading = ({ rows = 3 }: { rows?: number }) => (
+  <div className="skeleton-group" role="status" aria-label="Loading">
+    {Array.from({ length: rows }, (_, i) => (
+      <div key={i} className="skeleton" style={{ width: `${100 - i * 12}%` }} />
+    ))}
   </div>
 )
 
 export const Empty = ({ children = 'No data in this range.' }: { children?: ReactNode }) => (
-  <div className="state muted">{children}</div>
+  <div className="state">
+    <div className="state-icon">◌</div>
+    <div>{children}</div>
+  </div>
 )
 
 export const ErrorState = ({ error, onRetry }: { error: Error; onRetry?: () => void }) => (
   <div className="state error" role="alert">
-    <strong>Could not load data.</strong> {error.message}
+    <div className="state-icon">!</div>
+    <div>
+      <strong>Could not load data.</strong>
+      <div className="muted">{error.message}</div>
+    </div>
     {onRetry && (
       <button className="btn" onClick={onRetry}>
         Retry

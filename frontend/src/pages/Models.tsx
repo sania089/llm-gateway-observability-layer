@@ -1,5 +1,6 @@
 import { useBreakdown, useProviders } from '../api/hooks'
 import type { BreakdownRow, ProviderHealth } from '../api/types'
+import { PageHeader } from '../components/PageHeader'
 import { QueryBoundary } from '../components/States'
 import { useUi } from '../lib/context'
 import { fmtCompact, fmtInt, fmtMs, fmtPct, fmtUsd } from '../lib/format'
@@ -8,9 +9,10 @@ const circuitTone = (s: string) => (s === 'CLOSED' ? 'good' : s === 'OPEN' ? 'ba
 
 function ProviderCard({ p }: { p: ProviderHealth }) {
   return (
-    <section className="card">
-      <h3>
-        {p.name} <span className={`pill ${circuitTone(p.circuit_state)}`}>{p.circuit_state}</span>
+    <section className="card rise">
+      <h3 className="prov-title">
+        <span className={`status-dot ${circuitTone(p.circuit_state)}`} /> {p.name}{' '}
+        <span className={`pill ${circuitTone(p.circuit_state)}`}>{p.circuit_state}</span>
       </h3>
       {!p.configured && <p className="error-text">API key not configured</p>}
       <dl className="facts">
@@ -90,7 +92,7 @@ export default function Models() {
   const models = useBreakdown('model', range)
   return (
     <>
-      <h1>Models &amp; providers</h1>
+      <PageHeader title="Models & providers" sub="Circuit state, free-tier quota and per-model performance" />
       <QueryBoundary query={providers} isEmpty={(d) => d.length === 0} emptyText="No providers configured.">
         {(list) => (
           <div className="grid two">
@@ -100,7 +102,7 @@ export default function Models() {
           </div>
         )}
       </QueryBoundary>
-      <h2>By model</h2>
+      <h2 className="section-title">By model</h2>
       <QueryBoundary query={models} isEmpty={(d) => d.rows.length === 0} emptyText="No model traffic in this range.">
         {(d) => <ModelTable rows={d.rows} />}
       </QueryBoundary>
