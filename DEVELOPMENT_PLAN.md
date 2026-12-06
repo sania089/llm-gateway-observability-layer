@@ -213,11 +213,11 @@ Real spend is always $0 on free tiers. Cost is tracked as a **notional cost** (w
 **Done when:** `docker compose up` shows live dashboards with no manual Grafana setup.
 
 ### Day 11: Admin API for the dashboard
-- [ ] Endpoints: summary KPIs, time series (requests, cost, latency p50/p95/p99), breakdown by model/key/prompt, recent requests (paginated), cache stats, provider health
-- [ ] Admin auth (separate admin key or role)
-- [ ] Pagination, filtering, and date-range parameters
-- [ ] Query optimization: pre-aggregated hourly rollup table filled by a scheduled job (keeps the dashboard fast as logs grow)
-- [ ] OpenAPI docs via springdoc
+- [x] Endpoints: summary KPIs, time series (requests, cost, latency p50/p95/p99), breakdown by model/key/prompt, recent requests (paginated), cache stats, provider health
+- [x] Admin auth (separate admin key or role)
+- [x] Pagination, filtering, and date-range parameters
+- [x] Query optimization: pre-aggregated hourly rollup table filled by a scheduled job (keeps the dashboard fast as logs grow)
+- [x] OpenAPI docs via springdoc
 
 **Done when:** every dashboard number is available through a documented, fast API.
 

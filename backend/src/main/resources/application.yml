@@ -22,6 +22,12 @@ spring:
 server:
   shutdown: graceful
 
+springdoc:
+  # OpenAPI JSON at /v3/api-docs, UI at /swagger-ui.html. Only the gateway's own endpoints are described.
+  paths-to-match: /v1/**, /admin/v1/**
+  swagger-ui:
+    enabled: ${GATEWAY_SWAGGER_UI_ENABLED:true}
+
 logging:
   structured:
     format:
@@ -106,6 +112,11 @@ gateway:
   admin:
     # Guards /admin/v1/**. Blank disables the admin API (no keys can be created).
     key: ${GATEWAY_ADMIN_KEY:}
+  dashboard:
+    # Hourly rollups feed the dashboard API; the job recomputes the recent hours this often. max-range bounds
+    # how much history one dashboard query may cover.
+    rollup-interval: ${GATEWAY_ROLLUP_INTERVAL:1m}
+    max-range: ${GATEWAY_DASHBOARD_MAX_RANGE:90d}
   metrics:
     # Distinct model and API-key tag values on the traffic meters; later ones are reported as "other".
     max-model-tags: 50

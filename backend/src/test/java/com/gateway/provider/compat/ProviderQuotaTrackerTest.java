@@ -93,6 +93,29 @@ class ProviderQuotaTrackerTest {
     }
 
     @Test
+    void statusListsEveryConfiguredLimitWithWhatIsLeft() {
+        var tracker = tracker(redis);
+        tracker.recordRequest("gemini");
+
+        assertThat(tracker.status("gemini")).containsExactly(
+                new ProviderQuotaTracker.QuotaStatus("requests", "minute", 10, 9L),
+                new ProviderQuotaTracker.QuotaStatus("requests", "day", 100, 99L),
+                new ProviderQuotaTracker.QuotaStatus("tokens", "minute", 1000, 1000L));
+        assertThat(tracker.status("unknown")).isEmpty();
+    }
+
+    @Test
+    void statusReportsUnknownRemainingWhenRedisIsUnreachable() {
+        var unreachable = factory("localhost", 1);
+        try {
+            assertThat(tracker(new StringRedisTemplate(unreachable)).status("gemini"))
+                    .isNotEmpty().allSatisfy(status -> assertThat(status.remaining()).isNull());
+        } finally {
+            unreachable.destroy();
+        }
+    }
+
+    @Test
     void neverReportsLessThanZeroRemaining() {
         tracker(redis).recordTokens("gemini", 5_000);
 
