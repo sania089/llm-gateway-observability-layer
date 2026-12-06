@@ -239,6 +239,24 @@ Logs are one JSON object per line. Every response carries `x-request-id` (yours,
 letters, digits, `.`, `_` or `-`), and every log line written for that request has it as `request_id`.
 Background: [ADR 6](docs/adr/0006-metrics-and-logging.md).
 
+## Dashboard API
+
+Read-only endpoints under `/admin/v1/dashboard` (same admin key) feed the dashboard: `summary` (KPIs plus the
+previous equal-length range), `timeseries` (hour or day, no gaps, p50/p95/p99), `breakdown?dimension=model|key|provider|prompt`,
+`requests` (filterable, paginated with `limit`/`offset`), `cache` and `providers` (key configured, circuit state,
+free-tier quota left, traffic). Ranges are `from`/`to` in ISO-8601, default the last 24 hours, at most 90 days.
+
+Aggregates come from an hourly rollup table that a scheduled job refreshes every minute (`GATEWAY_ROLLUP_INTERVAL`),
+so they trail live traffic by about that long and have hour granularity. Latency percentiles are estimated from a
+fixed histogram, accurate to the width of its bucket. `requests` and the per-prompt breakdown read the raw logs.
+
+```bash
+curl "http://localhost:8080/admin/v1/dashboard/summary?from=2026-12-01T00:00:00Z" -H "Authorization: Bearer $GATEWAY_ADMIN_KEY"
+```
+
+The OpenAPI spec is at http://localhost:8080/v3/api-docs and a browsable UI at http://localhost:8080/swagger-ui.html
+(use "Authorize" with the admin key). Set `GATEWAY_SWAGGER_UI_ENABLED=false` to turn the UI off.
+
 ## Tests
 
 ```bash

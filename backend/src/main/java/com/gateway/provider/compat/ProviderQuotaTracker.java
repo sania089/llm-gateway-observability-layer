@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -96,6 +97,33 @@ public class ProviderQuotaTracker {
         } catch (DataAccessException ex) {
             meterRegistry.counter("gateway.provider.quota.errors", "provider", provider).increment();
             log.warn("Could not record {} quota usage for {}: {}", resource.label(), provider, ex.getMessage());
+        }
+    }
+
+    /** One configured limit and how much of it is left; {@code remaining} is null while Redis is unreachable. */
+    public record QuotaStatus(String resource, String window, long limit, Long remaining) {
+    }
+
+    /** Every limit configured for the provider, with what is left of it now. Empty for an unknown provider. */
+    public List<QuotaStatus> status(String provider) {
+        var config = properties.providers().get(provider);
+        if (config == null) {
+            return List.of();
+        }
+        var statuses = new ArrayList<QuotaStatus>();
+        addStatus(statuses, provider, Resource.REQUESTS, Window.MINUTE, config.requestsPerMinute());
+        addStatus(statuses, provider, Resource.REQUESTS, Window.DAY, config.quota().requestsPerDay());
+        addStatus(statuses, provider, Resource.TOKENS, Window.MINUTE, config.quota().tokensPerMinute());
+        addStatus(statuses, provider, Resource.TOKENS, Window.DAY, config.quota().tokensPerDay());
+        return statuses;
+    }
+
+    private void addStatus(List<QuotaStatus> statuses, String provider, Resource resource, Window window,
+                           long limit) {
+        if (limit > 0) {
+            double remaining = remaining(provider, resource, window, limit);
+            statuses.add(new QuotaStatus(resource.label(), window.label(), limit,
+                    Double.isNaN(remaining) ? null : (long) remaining));
         }
     }
 
