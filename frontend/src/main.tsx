@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import { ApiError } from './api/client'
 import { UiProvider } from './lib/context'
+import '@fontsource-variable/inter'
 import './styles.css'
 
 const queryClient = new QueryClient({

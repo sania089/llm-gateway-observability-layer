@@ -19,7 +19,7 @@
 * { box-sizing: border-box; }
 html { background: var(--bg); }
 body {
-  margin: 0; font: 14px/1.55 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--text); min-height: 100vh;
+  margin: 0; font: 14px/1.55 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--text); min-height: 100vh;
   background:
     radial-gradient(900px 500px at 8% -10%, var(--glow1), transparent 60%),
     radial-gradient(800px 480px at 100% 0%, var(--glow2), transparent 60%),
