@@ -49,14 +49,14 @@ class AdminRouteController {
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int limit,
             @RequestParam(defaultValue = "0") @Min(0) int offset) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return routingService.routes(limit, offset);
     }
 
     @GetMapping(params = "model")
     RoutingService.Route find(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
                               @RequestParam String model) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return routingService.route(model);
     }
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { usePrompt, usePromptVersions } from '../../api/management'
+import { AdminOnly } from '../AdminOnly'
 import { QueryBoundary } from '../States'
 import { AliasPanel } from './AliasPanel'
 import { PromoteDialog } from './PromoteDialog'
@@ -30,7 +31,7 @@ export function PromptDetail({ name }: { name: string }) {
                     <h2>{prompt.name}</h2>
                     <span className="muted">{list.length} versions · latest v{prompt.latest_version}</span>
                   </div>
-                  <button className="btn primary" onClick={() => setEditing(true)}>New version</button>
+                  <AdminOnly><button className="btn primary" onClick={() => setEditing(true)}>New version</button></AdminOnly>
                 </div>
                 <h4>Aliases</h4>
                 <AliasPanel name={name} aliases={aliases} />

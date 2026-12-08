@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildQuery } from '../api/client'
-import { change, fmtMs, fmtPct, fmtUsd } from './format'
+import { change, fmtMs, fmtPct, fmtUsd, fmtUsdTick } from './format'
 import { resolveRange } from './range'
 
 describe('format', () => {
@@ -9,6 +9,9 @@ describe('format', () => {
     expect(fmtUsd(1_500)).toBe('$0.0015')
     expect(fmtUsd(12_345_678)).toBe('$12.35')
     expect(fmtUsd(null)).toBe('–')
+  })
+  it('gives neighbouring cost ticks different labels', () => {
+    expect([0, 5_000, 10_000, 15_000, 20_000].map(fmtUsdTick)).toEqual(['$0.00', '$0.005', '$0.01', '$0.015', '$0.02'])
   })
   it('formats latency and rates', () => {
     expect(fmtMs(250)).toBe('250 ms')

@@ -102,14 +102,14 @@ class AdminPromptController {
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int limit,
             @RequestParam(defaultValue = "0") @Min(0) int offset) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return promptService.list(limit, offset);
     }
 
     @GetMapping("/{name}")
     PromptDetails get(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
                       @PathVariable String name) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return new PromptDetails(promptService.get(name), promptService.aliases(name));
     }
 
@@ -130,14 +130,14 @@ class AdminPromptController {
             @PathVariable String name,
             @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int limit,
             @RequestParam(defaultValue = "0") @Min(0) int offset) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return promptService.versions(name, limit, offset);
     }
 
     @GetMapping("/{name}/versions/{version}")
     PromptVersion version(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
                           @PathVariable String name, @PathVariable int version) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return promptService.version(name, version);
     }
 
@@ -163,7 +163,7 @@ class AdminPromptController {
                       @PathVariable String name,
                       @RequestParam(required = false) Instant from,
                       @RequestParam(required = false) Instant to) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         Instant end = Objects.requireNonNullElseGet(to, Instant::now);
         Instant start = Objects.requireNonNullElseGet(from, () -> end.minus(DEFAULT_STATS_PERIOD));
         if (!start.isBefore(end)) {

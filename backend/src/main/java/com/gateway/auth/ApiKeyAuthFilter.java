@@ -6,7 +6,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -36,8 +38,15 @@ class ApiKeyAuthFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        var principal = BearerToken.from(request.getHeader(HttpHeaders.AUTHORIZATION))
-                .flatMap(apiKeyService::authenticate);
+        Optional<ApiKeyPrincipal> principal;
+        try {
+            principal = BearerToken.from(request.getHeader(HttpHeaders.AUTHORIZATION))
+                    .flatMap(apiKeyService::authenticate);
+        } catch (DataAccessException ex) {
+            // Still fail closed, but with the standard error body: a filter is outside the exception handler.
+            exceptionResolver.resolveException(request, response, null, ex);
+            return;
+        }
         if (principal.isEmpty()) {
             // Delegating to the resolver keeps the 401 body identical to every other error.
             exceptionResolver.resolveException(request, response, null, new GatewayException(

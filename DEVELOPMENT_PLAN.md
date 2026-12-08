@@ -242,15 +242,15 @@ Real spend is always $0 on free tiers. Cost is tracked as a **notional cost** (w
 **Done when:** everything is manageable from the UI without touching the DB or curl.
 
 ### Day 14: Hardening, load testing, docs, release
-- [ ] k6 load test against a **WireMock fake provider** (never the real free APIs): throughput, p95 overhead added by the gateway (target under 20 ms excluding provider time), streaming under concurrency
-- [ ] One small manual smoke test against real Gemini and Groq (a handful of requests), documented in the README
-- [ ] Chaos test: provider down, Redis down (gateway should degrade gracefully, not crash), Postgres slow
-- [ ] Security pass: key hashing, no secrets in logs (provider keys and prompts are never logged), input size limits, CORS, dependency scan
-- [ ] Multi-stage Dockerfiles (backend + frontend), image size check
-- [ ] Final CI: build, test, image build, optional push
-- [ ] README: how to get the free Gemini and Groq keys, architecture diagram, quickstart (`docker compose up`), screenshots, benchmarks, design decisions
-- [ ] ADRs in `docs/` for key choices (MVC vs WebFlux, Redis, micro-dollars, hashing keys, free-tier-only providers with local quota guards)
-- [ ] Optional deploy: a single VM or Fly.io/Render with a live demo link
+- [x] k6 load test against a **WireMock fake provider** (never the real free APIs): throughput, p95 overhead added by the gateway (target under 20 ms excluding provider time), streaming under concurrency
+- [x] One small manual smoke test against real Gemini and Groq (a handful of requests), documented in the README
+- [x] Chaos test: provider down, Redis down (gateway should degrade gracefully, not crash), Postgres slow
+- [x] Security pass: key hashing, no secrets in logs (provider keys and prompts are never logged), input size limits, CORS, dependency scan
+- [x] Multi-stage Dockerfiles (backend + frontend), image size check
+- [x] Final CI: build, test, image build, optional push
+- [x] README: how to get the free Gemini and Groq keys, architecture diagram, quickstart (`docker compose up`), screenshots, benchmarks, design decisions
+- [x] ADRs in `docs/` for key choices (MVC vs WebFlux, Redis, micro-dollars, hashing keys, free-tier-only providers with local quota guards)
+- [ ] Optional deploy: Vercel with a live demo link (config ready, see ADR 12; not yet deployed)
 
 **Done when:** a stranger can clone, run one command, and see a working gateway and dashboard.
 

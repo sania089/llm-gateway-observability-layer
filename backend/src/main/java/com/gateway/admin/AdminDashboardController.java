@@ -52,7 +52,7 @@ class AdminDashboardController {
                     @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
                     @RequestParam(required = false) String model, @RequestParam(required = false) String provider,
                     @RequestParam(name = "api_key_id", required = false) UUID apiKeyId) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return service.summary(service.range(from, to), new Filter(model, provider, apiKeyId));
     }
 
@@ -65,7 +65,7 @@ class AdminDashboardController {
                           @RequestParam(required = false) String model,
                           @RequestParam(required = false) String provider,
                           @RequestParam(name = "api_key_id", required = false) UUID apiKeyId) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return service.timeSeries(service.range(from, to), DashboardService.parseInterval(interval),
                 new Filter(model, provider, apiKeyId));
     }
@@ -77,7 +77,7 @@ class AdminDashboardController {
                         @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
                         @RequestParam(defaultValue = DEFAULT_BREAKDOWN_SIZE) @Min(1) @Max(MAX_BREAKDOWN_SIZE)
                         int limit) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return service.breakdown(DashboardService.parseBreakdown(dimension), service.range(from, to), limit);
     }
 
@@ -96,7 +96,7 @@ class AdminDashboardController {
                          @RequestParam(required = false) String prompt,
                          @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int limit,
                          @RequestParam(defaultValue = "0") @Min(0) long offset) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         var range = service.range(from, to);
         return service.requests(new RequestFilter(range.from(), range.to(), model, provider, apiKeyId, status,
                 errorsOnly, cacheHit, fallbackUsed, prompt), limit, offset);
@@ -106,7 +106,7 @@ class AdminDashboardController {
     @Operation(summary = "Cache hit rate and what the cache saved (provider calls, tokens, notional cost)")
     CacheStats cache(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
                      @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return service.cacheStats(service.range(from, to));
     }
 
@@ -115,7 +115,7 @@ class AdminDashboardController {
     List<ProviderHealth> providers(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return service.providerHealth(service.range(from, to));
     }
 }

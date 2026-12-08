@@ -1,6 +1,7 @@
 import type { ApiKey, BreakdownRow } from '../../api/types'
 import { fmtCompact, fmtInt, fmtUsd } from '../../lib/format'
 import { limitLabels } from '../../lib/keyLimits'
+import { AdminOnly } from '../AdminOnly'
 import { IconBan, IconEdit } from '../Icons'
 
 const SHOWN_LIMITS = 3
@@ -31,7 +32,7 @@ export function KeyTable({ keys, usage, onEdit, onRevoke }: { keys: ApiKey[]; us
             <th>Notional spend</th>
             <th>Limits</th>
             <th>Created</th>
-            <th aria-label="Actions" />
+            <AdminOnly><th aria-label="Actions" /></AdminOnly>
           </tr>
         </thead>
         <tbody>
@@ -53,14 +54,16 @@ export function KeyTable({ keys, usage, onEdit, onRevoke }: { keys: ApiKey[]; us
                 </td>
                 <td><Limits labels={limitLabels(k.limits)} /></td>
                 <td className="muted">{new Date(k.created_at).toLocaleDateString()}</td>
-                <td className="actions">
-                  {!revoked && (
-                    <>
-                      <button className="icon-btn small" onClick={() => onEdit(k)} aria-label={`Edit ${k.owner}`} title="Edit limits"><IconEdit /></button>
-                      <button className="icon-btn small danger" onClick={() => onRevoke(k)} aria-label={`Revoke ${k.owner}`} title="Revoke"><IconBan /></button>
-                    </>
-                  )}
-                </td>
+                <AdminOnly>
+                  <td className="actions">
+                    {!revoked && (
+                      <>
+                        <button className="icon-btn small" onClick={() => onEdit(k)} aria-label={`Edit ${k.owner}`} title="Edit limits"><IconEdit /></button>
+                        <button className="icon-btn small danger" onClick={() => onRevoke(k)} aria-label={`Revoke ${k.owner}`} title="Revoke"><IconBan /></button>
+                      </>
+                    )}
+                  </td>
+                </AdminOnly>
               </tr>
             )
           })}

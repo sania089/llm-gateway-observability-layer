@@ -1,3 +1,4 @@
+import { AdminOnly } from '../AdminOnly'
 import type { PromptAlias, PromptVersion } from '../../api/types'
 import { fmtDateTime } from '../../lib/format'
 
@@ -26,7 +27,7 @@ export function VersionList({ versions, aliases, viewing, comparing, onView, onC
             {v.version !== viewing && (
               <button className="btn" onClick={() => onCompare(comparing === v.version ? null : v.version)}>{comparing === v.version ? 'Stop diff' : 'Diff with viewed'}</button>
             )}
-            <button className="btn" onClick={() => onPromote(v.version)}>Promote</button>
+            <AdminOnly><button className="btn" onClick={() => onPromote(v.version)}>Promote</button></AdminOnly>
           </div>
         </li>
       ))}

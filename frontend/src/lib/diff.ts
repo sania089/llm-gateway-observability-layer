@@ -22,8 +22,10 @@ export function diffLines(before: string[], after: string[]): DiffLine[] {
   let i = 0
   let j = 0
   while (i < before.length && j < after.length) {
-    if (before[i] === after[j]) out.push({ kind: 'same', text: before[i++] }), j++
-    else if (table[i + 1][j] >= table[i][j + 1]) out.push({ kind: 'removed', text: before[i++] })
+    if (before[i] === after[j]) {
+      out.push({ kind: 'same', text: before[i++] })
+      j++
+    } else if (table[i + 1][j] >= table[i][j + 1]) out.push({ kind: 'removed', text: before[i++] })
     else out.push({ kind: 'added', text: after[j++] })
   }
   while (i < before.length) out.push({ kind: 'removed', text: before[i++] })

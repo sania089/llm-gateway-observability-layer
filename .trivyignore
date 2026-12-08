@@ -1,0 +1,10 @@
+# Accepted findings, each with why it cannot be reached. Revisit when moving to Spring Boot 4: the only free fix is
+# Spring Framework 7.0.9 (6.2.20 is for commercial support customers).
+
+# XsltView remote code execution: the gateway renders no views at all.
+# https://spring.io/security/cve-2026-47884
+CVE-2026-47884
+
+# SSE stream corruption with view fragments: its SSE events carry JSON only.
+# https://spring.io/security/cve-2026-47890
+CVE-2026-47890
