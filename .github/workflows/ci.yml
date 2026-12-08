@@ -85,8 +85,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
-          prefix="${prefix%-}"
+          prefix="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           for image in llm-gateway llm-gateway-dashboard; do
             docker tag "$image:local" "$prefix/$image:$GITHUB_SHA"
             docker tag "$image:local" "$prefix/$image:latest"

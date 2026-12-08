@@ -6,6 +6,8 @@ COPY . .
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine
+# Connects the published package to this repository, which lets CI push it.
+LABEL org.opencontainers.image.source="https://github.com/sania089/llm-gateway-observability-layer-"
 # The base image lags behind Alpine's security fixes.
 USER root
 RUN apk upgrade --no-cache

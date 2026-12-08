@@ -8,6 +8,8 @@ RUN mvn -B -q package -DskipTests \
  && java -Djarmode=tools -jar target/llm-gateway-*.jar extract --layers --destination extracted
 
 FROM eclipse-temurin:25-jre-alpine
+# Connects the published package to this repository, which lets CI push it.
+LABEL org.opencontainers.image.source="https://github.com/sania089/llm-gateway-observability-layer-"
 # The base image lags behind Alpine's security fixes.
 RUN apk upgrade --no-cache && addgroup -S gateway && adduser -S -G gateway gateway
 WORKDIR /app
