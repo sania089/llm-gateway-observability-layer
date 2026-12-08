@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { usePrompts } from '../api/management'
+import { AdminOnly } from '../components/AdminOnly'
 import { IconPlus } from '../components/Icons'
 import { PageHeader } from '../components/PageHeader'
 import { PromptDetail } from '../components/prompts/PromptDetail'
@@ -17,7 +18,7 @@ export default function Prompts() {
   return (
     <>
       <PageHeader title="Prompts" sub="Versioned templates. Callers send name@alias; moving an alias changes behavior with no deploy.">
-        <button className="btn primary with-icon" onClick={() => setCreating(true)}><IconPlus /> New prompt</button>
+        <AdminOnly><button className="btn primary with-icon" onClick={() => setCreating(true)}><IconPlus /> New prompt</button></AdminOnly>
       </PageHeader>
       <QueryBoundary query={prompts} isEmpty={(p) => p.length === 0} emptyText="No prompts yet. Create one to version your system prompts.">
         {(list) => {

@@ -225,6 +225,29 @@ class RateLimitServiceTest {
         instance.reserve(caller, "groq", REQUEST, (name, value) -> { });
     }
 
+    /** One busy key is the normal case: contention on its bucket must not read as "Redis is down". */
+    @Test
+    void servesAHotKeyUnderHeavyConcurrencyWithinTheProductionTimeout() throws Exception {
+        var production = new LettuceConnectionFactory(
+                new RedisStandaloneConfiguration(REDIS.getHost(), REDIS.getMappedPort(REDIS_PORT)),
+                LettuceClientConfiguration.builder().commandTimeout(Duration.ofMillis(250)).build());
+        production.afterPropertiesSet();
+        factories.add(production);
+        var instance = service(production, RateLimitProperties.RedisErrorPolicy.REJECT);
+        var caller = caller(limits(1_000_000, null, null, null, null, null, null));
+        instance.checkRequestRate(caller, (name, value) -> { }); // connects
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var calls = new ArrayList<Future<?>>();
+            for (int i = 0; i < 3_000; i++) {
+                calls.add(executor.submit(() -> instance.checkRequestRate(caller, (name, value) -> { })));
+            }
+            for (var call : calls) {
+                call.get();
+            }
+        }
+    }
+
     @Test
     void reportsTheRequestLimitInHeadersAndSuggestsWhenToRetry() {
         var caller = caller(limits(2, null, null, null, null, null, null));

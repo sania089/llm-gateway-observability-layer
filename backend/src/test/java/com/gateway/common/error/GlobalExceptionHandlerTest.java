@@ -2,6 +2,7 @@ package com.gateway.common.error;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -60,6 +62,14 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.error.type").value("server_error"));
     }
 
+    @Test
+    void reportsAnUnreachableDatabaseAsRetryable() throws Exception {
+        mvc.perform(get("/database-down"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "5"))
+                .andExpect(jsonPath("$.error.code").value("database_unavailable"));
+    }
+
     @RestController
     static class StubController {
         record Payload(@NotBlank String name) {}
@@ -72,6 +82,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/boom")
         void boom() {
             throw new IllegalStateException("secret internal detail");
+        }
+
+        @GetMapping("/database-down")
+        void databaseDown() {
+            throw new CannotGetJdbcConnectionException("connection refused");
         }
 
         @PostMapping("/validate")

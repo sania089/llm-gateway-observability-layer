@@ -1,0 +1,37 @@
+{
+  "mappings": [
+    {
+      "priority": 5,
+      "request": { "method": "POST", "urlPath": "/chat/completions" },
+      "response": {
+        "status": 200,
+        "fixedDelayMilliseconds": 100,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": {
+          "id": "chatcmpl-fake",
+          "object": "chat.completion",
+          "created": 1750000000,
+          "model": "fake",
+          "choices": [
+            { "index": 0, "message": { "role": "assistant", "content": "Hello from the fake provider." }, "finish_reason": "stop" }
+          ],
+          "usage": { "prompt_tokens": 12, "completion_tokens": 6, "total_tokens": 18 }
+        }
+      }
+    },
+    {
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "urlPath": "/chat/completions",
+        "bodyPatterns": [{ "matchesJsonPath": "$[?(@.stream == true)]" }]
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "text/event-stream" },
+        "body": "data: {\"id\":\"chatcmpl-fake\",\"object\":\"chat.completion.chunk\",\"created\":1750000000,\"model\":\"fake\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello \"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-fake\",\"object\":\"chat.completion.chunk\",\"created\":1750000000,\"model\":\"fake\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"from the fake \"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-fake\",\"object\":\"chat.completion.chunk\",\"created\":1750000000,\"model\":\"fake\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"provider.\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-fake\",\"object\":\"chat.completion.chunk\",\"created\":1750000000,\"model\":\"fake\",\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":6,\"total_tokens\":18}}\n\ndata: [DONE]\n\n",
+        "chunkedDribbleDelay": { "numberOfChunks": 5, "totalDuration": 500 }
+      }
+    }
+  ]
+}

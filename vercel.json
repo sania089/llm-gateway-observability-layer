@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
+  "services": {
+    "dashboard": {
+      "root": "frontend/",
+      "framework": "vite",
+      "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+    },
+    "gateway": {
+      "root": "backend/",
+      "entrypoint": "Dockerfile"
+    }
+  },
+  "rewrites": [
+    { "source": "/admin/(.*)", "destination": { "service": "gateway" } },
+    { "source": "/v1/(.*)", "destination": { "service": "gateway" } },
+    { "source": "/actuator/health", "destination": { "service": "gateway" } },
+    { "source": "/(.*)", "destination": { "service": "dashboard" } }
+  ]
+}

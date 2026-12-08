@@ -1,10 +1,12 @@
 import { useIsFetching } from '@tanstack/react-query'
 import { NavLink, Outlet } from 'react-router-dom'
+import type { Role } from '../api/client'
 import { useUi } from '../lib/context'
 import { RANGES, type RangeId } from '../lib/range'
 import { IconKey, IconLogo, IconLogout, IconModels, IconMoon, IconOverview, IconPrompt, IconRequests, IconSettings, IconSun } from './Icons'
 
-export function Layout({ onLogout }: { onLogout: () => void }) {
+export function Layout({ role, onLogout }: { role: Role; onLogout: () => void }) {
+  const exitLabel = role === 'guest' ? 'Sign in as admin' : 'Sign out'
   const { range, setRange, theme, toggleTheme } = useUi()
   const fetching = useIsFetching() > 0
   return (
@@ -50,10 +52,11 @@ export function Layout({ onLogout }: { onLogout: () => void }) {
             ))}
           </div>
           <span className="spacer" />
+          {role === 'guest' && <span className="pill warn guest-pill" title="You can look at everything but change nothing">Guest · read-only</span>}
           <button className="icon-btn" onClick={toggleTheme} aria-label="Toggle theme" title="Toggle theme">
             {theme === 'dark' ? <IconSun /> : <IconMoon />}
           </button>
-          <button className="icon-btn" onClick={onLogout} aria-label="Sign out" title="Sign out">
+          <button className="icon-btn" onClick={onLogout} aria-label={exitLabel} title={exitLabel}>
             <IconLogout />
           </button>
         </header>

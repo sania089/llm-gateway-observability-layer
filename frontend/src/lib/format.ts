@@ -14,6 +14,10 @@ export function fmtUsd(micros: number | null | undefined) {
   return `$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+/** Axis ticks keep every digit they need, so neighbouring ticks never read the same. */
+export const fmtUsdTick = (micros: number) =>
+  `$${(micros / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`
+
 export function fmtMs(ms: number | null | undefined) {
   if (ms == null) return '–'
   return ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`

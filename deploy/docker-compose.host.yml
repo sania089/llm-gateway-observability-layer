@@ -1,0 +1,5 @@
+# For running the gateway on the host (mvn spring-boot:run): Prometheus then scrapes the host as "gateway".
+# docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.host.yml up -d postgres redis prometheus grafana
+services:
+  prometheus:
+    extra_hosts: ["gateway:host-gateway"]

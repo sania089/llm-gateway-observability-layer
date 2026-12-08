@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -32,8 +35,10 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - run: npm run build
+      - run: npm audit --audit-level=high
 
   alert-rules:
     runs-on: ubuntu-latest
@@ -43,3 +48,47 @@ jobs:
         run: |
           docker run --rm -v "$PWD/deploy:/deploy:ro" -w /deploy --entrypoint sh prom/prometheus:v2.55.1 \
             -c "promtool check rules alerts.yml && promtool test rules alerts.test.yml"
+
+  images:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # Pinned by digest: a scanner runs with access to the Docker socket.
+      TRIVY: aquasec/trivy@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the images
+        run: docker compose build
+      - name: Scan the images for fixable high and critical vulnerabilities
+        run: |
+          for image in llm-gateway:local llm-gateway-dashboard:local; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore:/.trivyignore:ro" \
+              "$TRIVY" image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile /.trivyignore \
+              --exit-code 1 "$image"
+          done
+      - name: Check the whole stack starts with one command
+        run: |
+          docker compose up -d --wait gateway dashboard
+          curl -fsS http://127.0.0.1:8080/actuator/health
+          curl -fsS -o /dev/null -H "Authorization: Bearer local-admin-key" \
+            http://127.0.0.1:5173/admin/v1/dashboard/summary
+      - name: Chaos test against fake providers
+        run: |
+          docker compose down
+          bash load-tests/chaos.sh
+      - name: Push the images
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          prefix="${prefix%-}"
+          for image in llm-gateway llm-gateway-dashboard; do
+            docker tag "$image:local" "$prefix/$image:$GITHUB_SHA"
+            docker tag "$image:local" "$prefix/$image:latest"
+            docker push --all-tags "$prefix/$image"
+          done

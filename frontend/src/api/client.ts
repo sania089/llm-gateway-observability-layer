@@ -1,11 +1,25 @@
 /** Thin fetch layer: one place that adds the admin key and turns error bodies into ApiError. */
 
 const KEY = 'gateway.adminKey'
+const GUEST = 'gateway.guest'
 
-export const adminKey = {
-  get: () => sessionStorage.getItem(KEY) ?? '',
-  set: (v: string) => sessionStorage.setItem(KEY, v),
-  clear: () => sessionStorage.removeItem(KEY),
+export type Role = 'admin' | 'guest'
+
+/** Who this tab is signed in as: the admin (holds the key) or a read-only guest (sends none). */
+export const session = {
+  role: (): Role | null => (sessionStorage.getItem(KEY) ? 'admin' : sessionStorage.getItem(GUEST) ? 'guest' : null),
+  signIn: (adminKey: string) => {
+    session.clear()
+    sessionStorage.setItem(KEY, adminKey)
+  },
+  signInAsGuest: () => {
+    session.clear()
+    sessionStorage.setItem(GUEST, 'true')
+  },
+  clear: () => {
+    sessionStorage.removeItem(KEY)
+    sessionStorage.removeItem(GUEST)
+  },
 }
 
 export class ApiError extends Error {
@@ -29,10 +43,11 @@ export function buildQuery(params: Params): string {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const adminKey = sessionStorage.getItem(KEY)
   const res = await fetch(path, {
     method,
     headers: {
-      Authorization: `Bearer ${adminKey.get()}`,
+      ...(adminKey ? { Authorization: `Bearer ${adminKey}` } : {}),
       Accept: 'application/json',
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },

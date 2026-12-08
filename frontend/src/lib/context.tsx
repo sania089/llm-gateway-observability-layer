@@ -32,6 +32,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
   )
 }
 
+/** False for guests. Only hides controls; the gateway is what refuses their writes. */
+export const CanEdit = createContext(false)
+
 export function useUi() {
   const v = useContext(Ctx)
   if (!v) throw new Error('useUi outside UiProvider')

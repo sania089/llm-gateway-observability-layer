@@ -1,20 +1,77 @@
 # LLM Gateway & Observability Layer
 
-A Spring Boot proxy in front of LLM providers with caching, rate limiting, cost tracking, model fallback, prompt versioning, and a metrics dashboard.
+A Spring Boot proxy in front of LLM providers with caching, rate limiting, cost tracking, model fallback, prompt versioning, and a metrics dashboard. It exposes an OpenAI-compatible endpoint, so existing SDKs work by changing the base URL, and it uses only the free tiers of Google Gemini and Groq.
 
-See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the roadmap and [DEV_STANDARDS.md](DEV_STANDARDS.md) for coding standards.
+![Dashboard overview](docs/screenshots/overview-dark.png)
+
+| | |
+|---|---|
+| ![API keys](docs/screenshots/keys.png) | ![Prompt versions](docs/screenshots/prompts.png) |
+| ![Requests](docs/screenshots/requests.png) | |
+
+Screenshots show seeded demo data.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  client[Client app] --> auth[API key auth] --> limit[Rate limits and budgets] --> cache{Cache hit?}
+  cache -- yes --> response[Response]
+  cache -- miss --> prompt[Routing and fallback chain] --> guard[Throttle, retries, circuit breaker]
+  guard --> gemini[Gemini] & groq[Groq]
+  gemini & groq --> response
+  response -. async .-> logs[(Postgres: request logs and cost)]
+  limit & cache -.- redis[(Redis)]
+  logs --> admin[Admin API] --> dashboard[React dashboard]
+  guard -. metrics .-> prom[Prometheus] --> grafana[Grafana]
+```
+
+A prompt named by the request is rendered before limits and the cache see it.
 
 ## Quickstart
 
-Requires JDK 25, Maven, and Docker.
+Requires only Docker.
+
+**1. Get free provider keys** (no card needed). One is enough to try it; both give you fallback.
+
+- Gemini: sign in at [Google AI Studio](https://aistudio.google.com/apikey) and choose **Create API key**.
+- Groq: sign in at the [Groq console](https://console.groq.com/keys) and choose **Create API Key**.
+
+**2. Configure and start**
 
 ```bash
-# 1. Start infrastructure (Postgres :5433, Redis :6379, Prometheus :9090, Grafana :3000)
-cd deploy && docker compose up -d
+cp .env.example .env        # paste GEMINI_API_KEY and GROQ_API_KEY, and set GATEWAY_ADMIN_KEY
+docker compose up -d --build
+```
 
-# 2. Run the gateway (http://localhost:8080). It does not read .env itself, so export it first.
-set -a; source ../.env; set +a
-cd ../backend && mvn spring-boot:run
+| What | Where |
+|---|---|
+| Dashboard (sign in with the admin key) | http://localhost:5173 |
+| Gateway API | http://localhost:8080 |
+| Grafana (user `admin`, password `GRAFANA_ADMIN_PASSWORD` or `change-me`) | http://localhost:3000 |
+| Prometheus | http://localhost:9090 |
+
+If `GATEWAY_ADMIN_KEY` is unset or blank, the local stack uses `local-admin-key`. Ports are published on this
+machine only.
+
+**3. Send a request**: create a key on the dashboard's **API keys** page (or see [API keys](#api-keys)), then:
+
+```bash
+curl http://localhost:8080/v1/chat/completions -H "Authorization: Bearer $GATEWAY_KEY" -H "Content-Type: application/json" \
+  -d '{"model": "gemini-3.5-flash-lite", "messages": [{"role": "user", "content": "Hello"}]}'
+```
+
+## Developing
+
+Requires JDK 25, Maven, Node 22 and Docker.
+
+```bash
+# Infrastructure only (Postgres :5433, Redis :6379, Prometheus :9090, Grafana :3000)
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.host.yml up -d postgres redis prometheus grafana
+
+# Gateway on the host. It does not read .env itself, so export it first.
+set -a; source .env; set +a
+cd backend && mvn spring-boot:run
 ```
 
 On Windows PowerShell, from `backend/`, load `.env` like this:
@@ -25,15 +82,14 @@ Get-Content ../.env | Where-Object { $_ -match '^\s*[^#\s][^=]*=' } |
 mvn spring-boot:run
 ```
 
-By default the gateway connects to the Compose Postgres on port 5433, so `POSTGRES_USER` and `POSTGRES_PASSWORD`
-must be that database's credentials. Postgres applies them only when the data volume is first created. To use
-another database, set `DB_URL` as well.
+The gateway on the host connects to the Compose Postgres on port 5433 as `gateway` / `change-me`. To use another
+database, set `DB_URL`, `POSTGRES_USER` and `POSTGRES_PASSWORD`. The Compose stack ignores those three and keeps its
+own database (password `LOCAL_DB_PASSWORD`).
 
 Check it works:
 
 - Health: http://localhost:8080/actuator/health
 - Metrics: http://localhost:8080/actuator/prometheus
-- Grafana: http://localhost:3000 (user `admin`, password from `GRAFANA_ADMIN_PASSWORD`, default `change-me`)
 
 ## API keys
 
@@ -212,8 +268,8 @@ Background: [ADR 5](docs/adr/0005-prompt-versioning.md).
 ## Observability
 
 `docker compose up` provisions Grafana (http://localhost:3000, folder **LLM Gateway**) with two dashboards, **Gateway
-overview** and **Providers and reliability**; the JSON is in `deploy/grafana/dashboards`. Prometheus scrapes the
-gateway on host port 8080, so panels fill once it is running and has served requests.
+overview** and **Providers and reliability**; the JSON is in `deploy/grafana/dashboards`. Panels fill once the gateway
+has served requests.
 
 | Metric | Tags |
 |---|---|
@@ -270,15 +326,126 @@ cd frontend && npm install && npm run dev     # http://localhost:5173
 
 Run the gateway first (`GATEWAY_ADMIN_KEY` set); the dev server proxies `/admin` to `http://localhost:8080`
 (override with `GATEWAY_URL`). Sign in with the admin key; it is kept in the tab's session storage only.
-`npm test` runs the unit tests and `npm run build` type-checks and bundles.
+`npm run lint` lints, `npm test` runs the unit tests and `npm run build` type-checks and bundles.
+
+## Guest view
+
+Set `GATEWAY_GUEST_VIEW=true` to let visitors open the dashboard without the admin key. The sign-in page then offers
+**Explore as guest**. Guests see every page but cannot change anything: the gateway still answers every write with
+`401` unless it carries the admin key, and guests get no gateway key, so they cannot spend your provider quota.
+
+It is off by default. Anyone with the URL can then read key owner names, usage, prices, routes and **prompt
+templates**, so turn it on only where that is fine to publish. Background:
+[ADR 13](docs/adr/0013-read-only-guest-view.md).
 
 ## Tests
 
 ```bash
 cd backend && mvn verify
+cd frontend && npm run lint && npm test && npm run build
 ```
 
 Postgres and Redis tests use Testcontainers and are **skipped** without Docker, so check that the summary says
 `Skipped: 0`. If they are skipped while Docker Engine 29+ is running, use `mvn verify -DargLine="-Dapi.version=1.44"`.
+If tests fail with "Unresolved compilation problem", an IDE compiled into `target/`; run `mvn clean verify`.
 
-Copy `.env.example` to `.env` to override default credentials. Never commit `.env`.
+## Benchmarks
+
+k6 against a fake provider that answers in 100 ms (500 ms for a stream), measured on 2026-12-08 on a 16-thread
+Windows laptop with Docker Desktop. The gateway had 4 CPUs and 1 GB; every prompt was unique, so each request took
+the whole path with rate limiting on. Overhead is p95 through the gateway minus p95 straight to the fake provider.
+The load generator, Postgres and Redis ran on the same machine.
+
+| Measure | Warm | First run after start |
+|---|---|---|
+| p95 overhead at 200 req/s (target under 20 ms) | **15.4 ms** | 23.1 ms |
+| p95 overhead with 200 concurrent streams | 77 ms | 165 ms |
+| Throughput with 300 concurrent callers | 948 req/s | 906 req/s |
+| Failed requests | 0 | 0 |
+
+The target is met once the JVM has warmed up, not straight after a start.
+
+```bash
+LOAD="docker compose -p gw-loadtest -f deploy/docker-compose.yml -f load-tests/docker-compose.yml"
+$LOAD up -d --build --wait gateway     # stop the normal stack first; both use port 8080
+$LOAD run --rm k6                      # about 4 minutes; run twice for the warm figures
+$LOAD down -v
+```
+
+On Git Bash for Windows, prefix the `run` command with `MSYS_NO_PATHCONV=1`.
+
+## Failure behaviour
+
+`bash load-tests/chaos.sh` breaks one dependency at a time against the fake providers and checks the result:
+
+| Failure | What callers see |
+|---|---|
+| One provider down | The fallback answers, with `x-gateway-fallback` |
+| Both providers down | `502`, `503` or `504` with an error code; the gateway stays healthy |
+| Redis down, policy `reject` | `503 rate_limiter_unavailable` in under 1 s, for keys with limits |
+| Redis down, policy `allow` | Served without limits or cache, about 1.5 s slower |
+| Postgres slow to write | Nothing: request logs queue (a write stalled over 10 s is dropped and counted) |
+| Postgres not responding | `503 database_unavailable` within about 10 s (authentication fails closed) |
+
+## Smoke test with the real providers
+
+Run on 2026-12-08, five requests in total. All returned `200`:
+
+| Request | Result |
+|---|---|
+| `gemini-3.5-flash-lite` | 1.9 s, `x-gateway-cache: MISS` |
+| The same again | 23 ms, `x-gateway-cache: HIT`, notional cost 0 |
+| `openai/gpt-oss-120b` (Groq) | 0.5 s |
+| `gemini-3.1-flash-lite`, streaming | 2.7 s, ends with `[DONE]` |
+| `openai/gpt-oss-20b`, streaming | 0.6 s, ends with `[DONE]` |
+
+Neither the provider keys, the admin key, the gateway key nor the prompt text appeared in the gateway's logs.
+
+## Security
+
+- Gateway keys are stored only as SHA-256 hashes; provider keys stay in the server's environment.
+- Prompts, completions and keys are never logged or stored in the request log.
+- Bodies over 1 MB (`GATEWAY_MAX_REQUEST_SIZE`) and prompts over `GATEWAY_MAX_INPUT_CHARS` are refused with `413`.
+- No CORS origins are allowed: the dashboard reaches the API through its own origin.
+- `/actuator/health` and `/actuator/prometheus` need no authentication. Do not expose port 8080 to the internet
+  without a proxy that limits what is reachable.
+- CI audits npm packages and scans both images for fixable high and critical vulnerabilities. Accepted findings,
+  with reasons, are in [.trivyignore](.trivyignore): two in Spring Framework 6.2 that need Spring Boot 4 to fix and
+  that the gateway cannot reach.
+
+## Deploying to Vercel
+
+`vercel.json` deploys the dashboard and the gateway container as one project. Read the limits in
+[ADR 12](docs/adr/0012-deploying-on-vercel.md) first.
+
+1. Create a Postgres database (for example Neon) and a Redis database (for example Upstash).
+   Put both in one region and set `regions` in `vercel.json` to match (`sin1`, Singapore, as committed).
+2. Import the repository in Vercel, keeping the root directory at the repository root.
+3. Add these environment variables to the project:
+
+| Variable | Value |
+|---|---|
+| `PORT` | `8080` |
+| `DB_URL` | `jdbc:postgresql://<host>/<database>?sslmode=require` |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | The database's credentials |
+| `SPRING_DATA_REDIS_URL` | `rediss://default:<password>@<host>:6379` |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | Your free provider keys |
+| `GATEWAY_ADMIN_KEY` | A long random string, for example from `openssl rand -hex 32` |
+| `GATEWAY_GUEST_VIEW` | `true` if visitors may view the dashboard [read-only](#guest-view) |
+
+4. Deploy, then open the project URL and sign in with the admin key.
+
+## Design decisions
+
+| Decision | Record |
+|---|---|
+| Spring MVC with virtual threads | [ADR 8](docs/adr/0008-spring-mvc-with-virtual-threads.md) |
+| Redis for shared state | [ADR 9](docs/adr/0009-redis-for-shared-state.md) |
+| Notional cost in integer micro-dollars | [ADR 1](docs/adr/0001-notional-cost-and-quota-tracking.md) |
+| Hashed API keys | [ADR 10](docs/adr/0010-hashed-gateway-api-keys.md) |
+| Free-tier providers with local guards | [ADR 11](docs/adr/0011-free-tier-providers-with-local-guards.md) |
+| Caching, limits, fallback, prompts, metrics, semantic cache | [ADRs 2-7](docs/adr/) |
+| Demo on Vercel | [ADR 12](docs/adr/0012-deploying-on-vercel.md) |
+| Read-only guest view | [ADR 13](docs/adr/0013-read-only-guest-view.md) |
+
+Never commit `.env`.

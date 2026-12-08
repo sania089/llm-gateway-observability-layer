@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useRemoveRoute, useRoutes } from '../../api/management'
 import type { Route } from '../../api/types'
 import { useToast } from '../../lib/toast'
+import { AdminOnly } from '../AdminOnly'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { IconEdit, IconPlus } from '../Icons'
 import { QueryBoundary } from '../States'
@@ -27,23 +28,25 @@ export function RoutesPanel({ models }: { models: string[] }) {
     <>
       <div className="panel-head">
         <p className="muted">When a model fails or its free quota is used up, the gateway tries these models in order. An override replaces the configured chain without a deploy.</p>
-        <button className="btn primary with-icon" onClick={() => setEditing('new')}><IconPlus /> Add override</button>
+        <AdminOnly><button className="btn primary with-icon" onClick={() => setEditing('new')}><IconPlus /> Add override</button></AdminOnly>
       </div>
       <QueryBoundary query={routes} isEmpty={(r) => r.length === 0} emptyText="No fallback chains configured.">
         {(list) => (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Model</th><th>Fallback chain</th><th>Source</th><th aria-label="Actions" /></tr></thead>
+              <thead><tr><th>Model</th><th>Fallback chain</th><th>Source</th><AdminOnly><th aria-label="Actions" /></AdminOnly></tr></thead>
               <tbody>
                 {list.map((r) => (
                   <tr key={r.model}>
                     <td><code>{r.model}</code></td>
                     <td><Chain route={r} /></td>
                     <td><span className={`pill ${r.overridden ? 'warn' : 'good'}`}>{r.overridden ? 'override' : 'config'}</span></td>
-                    <td className="actions">
-                      <button className="icon-btn small" onClick={() => setEditing(r)} aria-label={`Edit ${r.model}`} title="Edit chain"><IconEdit /></button>
-                      {r.overridden && <button className="btn" onClick={() => setResetting(r)}>Reset</button>}
-                    </td>
+                    <AdminOnly>
+                      <td className="actions">
+                        <button className="icon-btn small" onClick={() => setEditing(r)} aria-label={`Edit ${r.model}`} title="Edit chain"><IconEdit /></button>
+                        {r.overridden && <button className="btn" onClick={() => setResetting(r)}>Reset</button>}
+                      </td>
+                    </AdminOnly>
                   </tr>
                 ))}
               </tbody>

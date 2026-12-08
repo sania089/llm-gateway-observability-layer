@@ -1,0 +1,43 @@
+# Overlay that points the gateway at fake providers, so load and chaos tests spend no free-tier quota. Always use
+# it with its own project name, which keeps its data apart from the development stack:
+#   docker compose -p gw-loadtest -f deploy/docker-compose.yml -f load-tests/docker-compose.yml up -d --build --wait gateway
+services:
+  gateway:
+    environment:
+      GEMINI_BASE_URL: http://fake-gemini:8080
+      GROQ_BASE_URL: http://fake-groq:8080
+      GEMINI_API_KEY: fake-gemini-key
+      GROQ_API_KEY: fake-groq-key
+      GATEWAY_ADMIN_KEY: loadtest-admin-key
+      # The local free-tier guards would otherwise be what is measured. Daily quotas stay set (very high) so that
+      # the per-key share counters in Redis are still exercised.
+      GEMINI_RPM: "0"
+      GEMINI_MAX_CONCURRENT: "0"
+      GEMINI_RPD: "100000000"
+      GEMINI_TPM: "0"
+      GEMINI_TPD: "0"
+      GROQ_RPM: "0"
+      GROQ_MAX_CONCURRENT: "0"
+      GROQ_RPD: "100000000"
+      GROQ_TPM: "0"
+      GROQ_TPD: "0"
+      GATEWAY_SEMANTIC_CACHE_ENABLED: "false"
+      GATEWAY_CIRCUIT_OPEN_DURATION: 5s
+      GATEWAY_RATE_LIMIT_ON_REDIS_ERROR: ${CHAOS_ON_REDIS_ERROR:-reject}
+    depends_on:
+      fake-gemini: { condition: service_started }
+      fake-groq: { condition: service_started }
+
+  fake-gemini: &fake-provider
+    image: wiremock/wiremock:3.10.0
+    command: ["--no-request-journal", "--disable-banner", "--async-response-enabled=true",
+              "--async-response-threads=200", "--container-threads=500"]
+    volumes: ["../load-tests/mappings:/home/wiremock/mappings:ro"]
+
+  fake-groq: *fake-provider
+
+  k6:
+    image: grafana/k6:1.3.0
+    profiles: [k6]
+    volumes: ["../load-tests:/scripts:ro"]
+    command: ["run", "/scripts/overhead.js"]

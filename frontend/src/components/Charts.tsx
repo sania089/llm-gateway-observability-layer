@@ -1,8 +1,10 @@
 import { Area, AreaChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts'
 import type { TimeSeries } from '../api/types'
-import { fmtBucket, fmtCompact, fmtInt, fmtMs, fmtUsd } from '../lib/format'
+import { fmtBucket, fmtCompact, fmtInt, fmtMs, fmtUsd, fmtUsdTick } from '../lib/format'
 
 const axis = { stroke: 'var(--muted)', fontSize: 12, tickLine: false, axisLine: false }
+/** Room for the last time label, which is centred on the right edge. */
+const margin = { top: 5, right: 28, bottom: 5, left: 5 }
 
 type Fmt = (n: number) => string
 
@@ -55,7 +57,7 @@ export function TimeSeriesCharts({ data }: { data: TimeSeries }) {
   return (
     <div className="grid two">
       <Panel index={0} title="Requests" sub="total vs errors">
-        <AreaChart data={pts}>
+        <AreaChart data={pts} margin={margin}>
           <defs>
             <Grad id="g-req" color="var(--c1)" />
             <Grad id="g-err" color="var(--c-bad)" />
@@ -70,19 +72,19 @@ export function TimeSeriesCharts({ data }: { data: TimeSeries }) {
         </AreaChart>
       </Panel>
       <Panel index={1} title="Notional cost" sub="what paid tiers would charge">
-        <AreaChart data={pts}>
+        <AreaChart data={pts} margin={margin}>
           <defs>
             <Grad id="g-cost" color="var(--c2)" />
           </defs>
           {grid}
           {x}
-          <YAxis {...axis} tickFormatter={(v) => fmtUsd(v)} width={64} />
+          <YAxis {...axis} tickFormatter={fmtUsdTick} width={64} />
           <Tooltip content={makeTip(fmtUsd)} cursor={cursor} />
           <Area type="monotone" dataKey="notional_cost_micros" name="Cost" stroke="var(--c2)" strokeWidth={2} fill="url(#g-cost)" />
         </AreaChart>
       </Panel>
       <Panel index={2} title="Latency" sub="p50 / p95 / p99">
-        <LineChart data={pts}>
+        <LineChart data={pts} margin={margin}>
           {grid}
           {x}
           <YAxis {...axis} tickFormatter={(v) => fmtMs(v)} width={64} />
@@ -94,7 +96,7 @@ export function TimeSeriesCharts({ data }: { data: TimeSeries }) {
         </LineChart>
       </Panel>
       <Panel index={3} title="Tokens" sub="prompt + completion">
-        <AreaChart data={pts}>
+        <AreaChart data={pts} margin={margin}>
           <defs>
             <Grad id="g-pt" color="var(--c1)" />
             <Grad id="g-ct" color="var(--c3)" />

@@ -59,7 +59,7 @@ class AdminPricingController {
     List<PricingEntry> list(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
                             @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int limit,
                             @RequestParam(defaultValue = "0") @Min(0) int offset) {
-        adminAuthorizer.requireAdmin(authorization);
+        adminAuthorizer.requireViewer(authorization);
         return pricing.list(limit, offset);
     }
 

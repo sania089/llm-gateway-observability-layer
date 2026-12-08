@@ -6,7 +6,7 @@ import java.security.MessageDigest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-/** Guards every /admin/v1 endpoint, whichever feature owns it. */
+/** Guards every /admin/v1 endpoint, whichever feature owns it. Writes always need the admin key. */
 @Component
 public class AdminAuthorizer {
 
@@ -26,6 +26,21 @@ public class AdminAuthorizer {
             throw new GatewayException(HttpStatus.UNAUTHORIZED, "invalid_request_error", "invalid_admin_key",
                     "Missing or invalid admin key");
         }
+    }
+
+    /**
+     * For read-only endpoints: the admin, or anyone without credentials when guest view is on. A wrong key is
+     * still rejected, so a mistyped one never silently becomes a guest.
+     */
+    public void requireViewer(String authorizationHeader) {
+        if (authorizationHeader == null && allowsGuests()) {
+            return;
+        }
+        requireAdmin(authorizationHeader);
+    }
+
+    private boolean allowsGuests() {
+        return properties.isEnabled() && properties.guestView();
     }
 
     private boolean matchesAdminKey(String candidate) {

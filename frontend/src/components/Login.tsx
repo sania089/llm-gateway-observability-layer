@@ -1,16 +1,22 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { adminKey } from '../api/client'
+import { getJson, session } from '../api/client'
 import { IconLogo } from './Icons'
 
 export function Login({ onLogin, message }: { onLogin: () => void; message?: string }) {
   const [value, setValue] = useState('')
+  // Asked without a key, the gateway answers only if guest view is on. A refusal is an answer, not an error.
+  const guestAllowed = useQuery({
+    queryKey: ['guest-allowed'],
+    queryFn: ({ signal }) => getJson('/admin/v1/session', {}, signal).then(() => true, () => false),
+  })
   return (
     <div className="login">
       <form
         className="card login-card rise"
         onSubmit={(e) => {
           e.preventDefault()
-          adminKey.set(value.trim())
+          session.signIn(value.trim())
           onLogin()
         }}
       >
@@ -22,6 +28,15 @@ export function Login({ onLogin, message }: { onLogin: () => void; message?: str
         <button className="btn primary" disabled={!value.trim()}>
           Sign in
         </button>
+        {guestAllowed.data && (
+          <>
+            <div className="or">or</div>
+            <button type="button" className="btn guest-btn" onClick={() => { session.signInAsGuest(); onLogin() }}>
+              Explore as guest
+            </button>
+            <p className="muted small center">Read-only: see every chart and table, change nothing.</p>
+          </>
+        )}
       </form>
     </div>
   )

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useBreakdown } from '../api/hooks'
 import { useApiKeys, useRevokeKey } from '../api/management'
 import type { ApiKey, IssuedKey } from '../api/types'
+import { AdminOnly } from '../components/AdminOnly'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { IconPlus } from '../components/Icons'
 import { KeyDialog } from '../components/keys/KeyDialog'
@@ -51,7 +52,7 @@ export default function Keys() {
   return (
     <>
       <PageHeader title="API keys" sub="Gateway-issued keys. Provider keys stay on the server.">
-        <button className="btn primary with-icon" onClick={() => setCreating(true)}><IconPlus /> Create key</button>
+        <AdminOnly><button className="btn primary with-icon" onClick={() => setCreating(true)}><IconPlus /> Create key</button></AdminOnly>
       </PageHeader>
       <QueryBoundary query={keys} isEmpty={(k) => k.length === 0} emptyText="No API keys yet. Create one to start sending traffic.">
         {(list) => (

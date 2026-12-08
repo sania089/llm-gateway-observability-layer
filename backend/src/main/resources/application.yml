@@ -8,6 +8,11 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/gateway}
     username: ${POSTGRES_USER:gateway}
     password: ${POSTGRES_PASSWORD:change-me}
+    # Every request looks its API key up here, so a stalled database must fail fast instead of piling up threads.
+    hikari:
+      connection-timeout: 2000 # milliseconds
+      data-source-properties:
+        socketTimeout: 10 # seconds; the only bound when the server stops answering altogether
   flyway:
     enabled: true
   data:
@@ -20,6 +25,8 @@ spring:
       timeout: 250ms
 
 server:
+  # Hosts such as Vercel and Render say which port to listen on.
+  port: ${PORT:8080}
   shutdown: graceful
 
 springdoc:
@@ -35,6 +42,9 @@ logging:
       console: ecs
 
 gateway:
+  http:
+    # Larger request bodies are refused before they are parsed.
+    max-request-size: ${GATEWAY_MAX_REQUEST_SIZE:1MB}
   providers:
     gemini:
       base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
@@ -123,6 +133,8 @@ gateway:
   admin:
     # Guards /admin/v1/**. Blank disables the admin API (no keys can be created).
     key: ${GATEWAY_ADMIN_KEY:}
+    # true = anyone may view the dashboard without a key. Changing anything still needs the admin key.
+    guest-view: ${GATEWAY_GUEST_VIEW:false}
   dashboard:
     # Hourly rollups feed the dashboard API; the job recomputes the recent hours this often. max-range bounds
     # how much history one dashboard query may cover.
@@ -140,6 +152,9 @@ gateway:
 
 management:
   health:
+    # The gateway writes nothing to disk, and the indicator would publish a filesystem path.
+    diskspace:
+      enabled: false
     # Redis holds rate-limit state, quota counters and the response cache. What happens without it is a
     # configured choice (gateway.rate-limit.on-redis-error), so losing it must not mark the gateway DOWN.
     redis:

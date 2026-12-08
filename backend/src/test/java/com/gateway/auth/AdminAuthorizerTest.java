@@ -11,7 +11,7 @@ class AdminAuthorizerTest {
 
     @Test
     void failsClosedWith403WhenNoAdminKeyIsConfigured() {
-        var authorizer = new AdminAuthorizer(new AdminProperties(""));
+        var authorizer = new AdminAuthorizer(new AdminProperties("", true));
 
         assertThatThrownBy(() -> authorizer.requireAdmin("Bearer anything"))
                 .isInstanceOfSatisfying(GatewayException.class,
@@ -20,12 +20,30 @@ class AdminAuthorizerTest {
 
     @Test
     void acceptsOnlyTheExactAdminKey() {
-        var authorizer = new AdminAuthorizer(new AdminProperties("secret"));
+        var authorizer = new AdminAuthorizer(new AdminProperties("secret", false));
 
         authorizer.requireAdmin("Bearer secret");
         assertThatThrownBy(() -> authorizer.requireAdmin("Bearer secre"))
                 .isInstanceOf(GatewayException.class);
         assertThatThrownBy(() -> authorizer.requireAdmin("secret")).isInstanceOf(GatewayException.class);
         assertThatThrownBy(() -> authorizer.requireAdmin(null)).isInstanceOf(GatewayException.class);
+        assertThatThrownBy(() -> authorizer.requireViewer(null)).isInstanceOf(GatewayException.class);
+    }
+
+    @Test
+    void letsGuestsReadButNeverChangeWhenGuestViewIsOn() {
+        var authorizer = new AdminAuthorizer(new AdminProperties("secret", true));
+
+        authorizer.requireViewer(null);
+        authorizer.requireViewer("Bearer secret");
+        assertThatThrownBy(() -> authorizer.requireViewer("Bearer wrong")).isInstanceOf(GatewayException.class);
+        assertThatThrownBy(() -> authorizer.requireAdmin(null)).isInstanceOf(GatewayException.class);
+    }
+
+    @Test
+    void keepsTheAdminApiOffForGuestsWhenNoAdminKeyIsConfigured() {
+        var authorizer = new AdminAuthorizer(new AdminProperties("", true));
+
+        assertThatThrownBy(() -> authorizer.requireViewer(null)).isInstanceOf(GatewayException.class);
     }
 }
